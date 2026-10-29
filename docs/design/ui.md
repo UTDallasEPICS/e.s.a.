@@ -18,7 +18,7 @@ Stack: Nuxt 4 + Nuxt UI v4 + Tailwind. All components live in `app/`; no other U
    3. [Authentication](#13-authentication)
    4. [Account Activation](#14-account-activation)
 2. [Shared Components](#2-shared-components)
-   1. [Navbar (`components/Navbar.vue`)](#21-navbar-componentsnavbarvue)
+   1. [Side menu (`components/AppSidebar.vue`)](#21-side-menu-componentsappsidebarvue)
    2. [Semester Filter (`components/SemesterFilter.vue`)](#22-semester-filter-componentssemesterfiltervue)
    3. [Data Table (`components/DataTable.vue`)](#23-data-table-componentsdatatablevue)
       1. [Staged changes](#231-staged-changes)
@@ -74,13 +74,15 @@ Stack: Nuxt 4 + Nuxt UI v4 + Tailwind. All components live in `app/`; no other U
 
 ### 1.1 Shell (`app/app.vue`)
 
-`UApp` wrapping a full-height column: a sticky, blurred header over a `<main>` that renders `<NuxtPage />`.
+`UApp` wrapping a full-height row: the side menu (§2.1) down the left of every page except `/auth` and
+`/inactive`, and a `<main>` that renders `<NuxtPage />`. Below `lg` the side menu is hidden and a sticky, blurred
+top bar with ≡ and the logo opens it instead; Team Formation skips that bar because its step rail has its own ≡.
 
 | Element      | Component                            | Behavior                                                     |
 | ------------ | ------------------------------------ | ------------------------------------------------------------ |
 | Logo         | `NuxtLink` + `UIcon` (cube, primary) | "ESA" wordmark; navigates to `/`                              |
-| Navigation   | `Navbar.vue`                         | See §2.1                                                      |
-| Theme toggle | `UButton` (ghost, neutral)           | Toggles `useColorMode()` between light/dark; icon is sun/moon |
+| Navigation   | `AppSidebar.vue`                     | See §2.1                                                      |
+| Theme toggle | `UButton` (ghost, neutral)           | In the side menu's footer; toggles `useColorMode()` between light/dark; icon is sun/moon |
 
 Container width is widened globally to `--ui-container: 95%` (`app/assets/css/main.css`), so pages using
 `UContainer` span nearly the full viewport.
@@ -147,9 +149,13 @@ calling it directly, even if a client-side redirect were bypassed.
 
 ## 2. Shared Components
 
-### 2.1 Navbar (`components/Navbar.vue`)
+### 2.1 Side menu (`components/AppSidebar.vue`)
 
-A `UNavigationMenu` plus a trailing Logout button.
+A `UDashboardSidebar` (used without `UDashboardGroup`, so pages keep scrolling the window) holding the logo, a
+vertical `UNavigationMenu`, and a footer with the theme toggle and Logout. It starts open; « collapses it to icons
+only (with tooltips) and ≡ opens it again, and the choice is remembered in the `dashboard-sidebar-esa` cookie.
+Below `lg` it slides out from the left when ≡ is pressed; `useNavMenu()` holds that open state so any page's ≡ can
+open it.
 
 | Item            | Icon                  | Target            |
 | --------------- | --------------------- | ----------------- |

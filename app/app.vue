@@ -1,52 +1,42 @@
 <script setup lang="ts">
-  const colorMode = useColorMode()
-
-  // Team Formation has its own side menu (≡) instead of the top bar.
+  // Every signed-in page has the ESA menu down the left (AppSidebar). Sign-in and
+  // the inactive-account page don't. Below lg the menu hides behind ≡; Team
+  // Formation has its own ≡ in its step rail, so it skips the small top bar.
   const route = useRoute()
-  const showHeader = computed(() => route.path !== '/team-formation')
-
-  const isDark = computed({
-    get() {
-      return colorMode.value === 'dark'
-    },
-    set() {
-      colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
-    },
-  })
+  const showMenu = computed(() => !['/auth', '/inactive'].includes(route.path))
+  const showTopBar = computed(() => showMenu.value && route.path !== '/team-formation')
+  const menuOpen = useNavMenu()
 </script>
 
 <template>
   <UApp>
     <div
-      class="flex min-h-screen flex-col bg-white text-gray-900 transition-colors duration-300 dark:bg-gray-900 dark:text-gray-100"
+      class="flex min-h-screen bg-white text-gray-900 transition-colors duration-300 dark:bg-gray-900 dark:text-gray-100"
     >
-      <header
-        v-if="showHeader"
-        class="sticky top-0 z-50 border-b border-gray-200 bg-white/75 backdrop-blur-md dark:border-gray-800 dark:bg-gray-900/75"
-      >
-        <UContainer class="flex h-16 items-center justify-between gap-4">
-          <NuxtLink to="/" class="flex shrink-0 items-center gap-2 text-xl font-bold">
-            <UIcon name="i-heroicons-cube-transparent" class="text-primary-500 h-8 w-8" />
+      <AppSidebar v-if="showMenu" />
+
+      <div class="flex min-w-0 flex-1 flex-col">
+        <header
+          v-if="showTopBar"
+          class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-gray-200 bg-white/75 px-3 backdrop-blur-md lg:hidden dark:border-gray-800 dark:bg-gray-900/75"
+        >
+          <UButton
+            icon="i-heroicons-bars-3"
+            color="neutral"
+            variant="ghost"
+            aria-label="Open menu"
+            @click="menuOpen = true"
+          />
+          <NuxtLink to="/" class="flex items-center gap-2 text-lg font-bold">
+            <UIcon name="i-heroicons-cube-transparent" class="size-7 text-primary-500" />
             <span>ESA</span>
           </NuxtLink>
+        </header>
 
-          <div class="flex flex-1 items-center justify-between gap-2">
-            <Navbar />
-
-            <UButton
-              :icon="isDark ? 'i-heroicons-moon-20-solid' : 'i-heroicons-sun-20-solid'"
-              color="neutral"
-              variant="ghost"
-              @click="isDark = !isDark"
-              aria-label="Toggle Theme"
-            />
-          </div>
-        </UContainer>
-      </header>
-
-      <main class="flex-1">
-        <NuxtPage />
-      </main>
+        <main class="flex-1">
+          <NuxtPage />
+        </main>
+      </div>
     </div>
   </UApp>
 </template>

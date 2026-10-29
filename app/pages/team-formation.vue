@@ -303,9 +303,8 @@
     if (semester) await createSemester(semester)
   }
 
-  // The ESA menu (Database, Team Formation, …) slides out from the ≡ button.
-  const navOpen = ref(false)
-  const colorMode = useColorMode()
+  // On small screens the ESA menu (AppSidebar) is hidden; ≡ in the rail slides it out.
+  const navOpen = useNavMenu()
 
   function bidCountFor(day: MeetingDay) {
     return studentsForSemester.value.filter(
@@ -1781,6 +1780,7 @@
         variant="ghost"
         size="lg"
         aria-label="Open menu"
+        class="lg:hidden"
         @click="navOpen = true"
       />
       <ol class="flex items-center sm:flex-col">
@@ -1827,21 +1827,6 @@
         </li>
       </ol>
     </nav>
-
-    <USlideover v-model:open="navOpen" side="left" title="ESA" class="max-w-64">
-      <template #body>
-        <div class="flex flex-col gap-2">
-          <Navbar orientation="vertical" />
-          <UButton
-            :icon="colorMode.value === 'dark' ? 'i-heroicons-moon-20-solid' : 'i-heroicons-sun-20-solid'"
-            :label="colorMode.value === 'dark' ? 'Dark mode' : 'Light mode'"
-            color="neutral"
-            variant="ghost"
-            @click="colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'"
-          />
-        </div>
-      </template>
-    </USlideover>
 
   <UContainer
     :class="[
