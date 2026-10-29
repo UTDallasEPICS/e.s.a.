@@ -28,3 +28,6 @@ logs
 
 # Local benchmarking data (contains student PII, never commit)
 /data
+
+# Uploaded files (bid files hold student PII, never commit)
+/uploads

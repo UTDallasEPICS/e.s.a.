@@ -14,6 +14,8 @@
 
   const bidFile = ref<File | null>(null)
   const parsedRows = ref<Record<string, string>[]>([])
+  // The file's text as chosen, sent along so the server keeps the original file.
+  const fileText = ref('')
   const parseErrors = ref<BidRowError[]>([])
   const missingColumns = ref<string[]>([])
   const uploadResult = ref<{
@@ -32,6 +34,7 @@
       cancelled = true
     })
     parsedRows.value = []
+    fileText.value = ''
     parseErrors.value = []
     missingColumns.value = []
     if (!file) return
@@ -55,6 +58,7 @@
     parseErrors.value = validation.errors
     if (!validation.missingColumns.length && !validation.errors.length) {
       parsedRows.value = rows
+      fileText.value = text
     }
   })
 
@@ -117,7 +121,7 @@
           meetingDay: props.meetingDay,
           fileName: bidFile.value?.name,
         },
-        body: parsedRows.value,
+        body: { rows: parsedRows.value, csv: fileText.value },
       })
       // Require a fresh selection before importing this roster again.
       bidFile.value = null

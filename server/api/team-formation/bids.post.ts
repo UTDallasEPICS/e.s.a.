@@ -215,7 +215,11 @@ async function processBidRecord(
 }
 
 export default defineEventHandler(async (event) => {
-  const rows: any[] = await readBody(event)
+  // { rows, csv }: the parsed rows to import, plus the original file text to keep on disk.
+  // A bare array of rows (the older shape) still imports, it just isn't kept.
+  const body = await readBody(event)
+  const rows: any[] = Array.isArray(body) ? body : body?.rows
+  const csvText: string | null = Array.isArray(body) ? null : (body?.csv ?? null)
   const semesterId = getQuery(event).semesterId as string
   const rawMeetingDay = getQuery(event).meetingDay
   const meetingDay =
@@ -483,7 +487,7 @@ export default defineEventHandler(async (event) => {
   // Keep the file as uploaded (replacing the day's previous one) so staff can
   // open it on the Bid Files step and check it's the right form.
   const fileName = String(getQuery(event).fileName ?? '').trim() || 'bids.csv'
-  await bidFileService.saveBidFile(semesterId, meetingDay, fileName, rows)
+  if (csvText) await bidFileService.saveBidFile(semesterId, meetingDay, fileName, csvText)
 
   return {
     studentsImported,

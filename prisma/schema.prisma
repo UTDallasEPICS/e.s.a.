@@ -230,7 +230,10 @@ model BidFile {
   semesterId String
   meetingDay ProjectMeetingDay
   fileName   String
-  rows       String
+  // Where the uploaded file is kept, relative to UPLOAD_STORAGE_PATH (docs/file_upload_and_serve.md).
+  storagePath String?
+  // Older uploads only: the file's rows as JSON, from before files were kept on disk.
+  rows       String?
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
 
