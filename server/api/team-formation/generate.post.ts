@@ -257,6 +257,9 @@ export default defineEventHandler(async (event) => {
     }),
     prisma.membership.createMany({data: newMemberships}),
   ])
+  // Every run's teams become a version of their own, so staff never have to save
+  // one by hand. Hand edits made after this are saved before the next replace.
+  await teamVersionService.saveVersion(semesterId, day, 'Generated')
 
   // Add locked students back in so the response reflects the full roster (locked +
   // newly solved) even though their membership rows weren't part of the write above.

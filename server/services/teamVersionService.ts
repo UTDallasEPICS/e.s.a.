@@ -75,7 +75,8 @@ const listVersions = async (
 }
 
 // Freezes the board as the working version number. Skips it (returns null) when
-// no students are placed, or when the board is exactly the latest saved copy, so
+// no students are placed, or when the board is exactly any saved copy (a final
+// one counts with everyone locked), so switching between versions or
 // regenerating twice in a row doesn't stack up identical versions.
 const saveVersion = async (
   semesterId: string,
@@ -85,11 +86,17 @@ const saveVersion = async (
   const placements = await currentPlacements(await teamIdsFor(semesterId, meetingDay))
   if (!placements.length) return null
   const memberships = JSON.stringify(placements)
-  const latest = await prisma.teamVersion.findFirst({
+  const saved = await prisma.teamVersion.findMany({
     where: { semesterId, meetingDay },
     orderBy: { number: 'desc' },
   })
-  if (latest?.memberships === memberships) return null
+  const alreadySaved = saved.some(
+    (v) =>
+      v.memberships === memberships ||
+      (v.isFinal && JSON.stringify(allLocked(JSON.parse(v.memberships))) === memberships)
+  )
+  if (alreadySaved) return null
+  const latest = saved[0]
   const v = await prisma.teamVersion.create({
     data: { semesterId, meetingDay, number: (latest?.number ?? 0) + 1, note, memberships },
   })

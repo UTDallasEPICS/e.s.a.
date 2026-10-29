@@ -775,8 +775,9 @@
 
   // ── Versions (the VL button) ─────────────────────────────────────────────────
   // The board is always the version being worked on, and every move saves as it
-  // happens. "Save as Version N" freezes a copy and starts N + 1. Going back to an
-  // older version (and Regenerate) saves the board first, so nothing is lost.
+  // happens. Each Generate saves its teams as a version on its own; "Save as
+  // Version N" bookmarks hand edits. Going back to an older version (and
+  // Regenerate) saves the board first unless it's already saved, so nothing is lost.
   const versionList = ref<TeamVersionList | null>(null)
   const versionBusy = ref(false)
   const versionError = ref<string | null>(null)
@@ -2449,13 +2450,13 @@
 
     <UModal
       v-model:open="versionsOpen"
-      description="The board saves as you go. Save a version to come back to later."
+      description="The board saves as you go, and every Generate is saved as a version. Save one yourself to bookmark your own changes."
       :ui="{ content: 'sm:max-w-xl', description: 'sr-only' }"
     >
       <template #title>
         <span class="flex items-center gap-1.5">
           Versions
-          <InfoTip text="The board saves as you go. Save a version to come back to later. Make one final to lock every team as a project." />
+          <InfoTip text="The board saves as you go, and every Generate is saved as a version. Save one yourself to bookmark your own changes. Make one final to lock every team as a project." />
         </span>
       </template>
       <template #body>
