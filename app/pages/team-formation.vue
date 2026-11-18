@@ -775,8 +775,8 @@
   // ── Versions (the VL button) ─────────────────────────────────────────────────
   // The board is always the version being worked on, and every move saves as it
   // happens. Each Generate saves its teams as a version on its own; "Save as
-  // Version N" bookmarks hand edits. Going back to an older version (and
-  // Regenerate) saves the board first unless it's already saved, so nothing is lost.
+  // Version N" bookmarks hand edits. Going back with unsaved changes asks whether
+  // to save them or throw them away; Regenerate saves the board first.
   const versionList = ref<TeamVersionList | null>(null)
   const versionBusy = ref(false)
   const versionError = ref<string | null>(null)
@@ -791,6 +791,9 @@
     })
   }
   watch([semesterId, meetingDay], refreshVersions, { immediate: true })
+  // Every move, swap and lock reloads the teams, so check again whether the board
+  // still matches a saved version; otherwise Save stays off after an edit.
+  watch(projectsForSemester, refreshVersions)
 
   async function saveVersion() {
     versionBusy.value = true
@@ -813,19 +816,27 @@
     }
   }
 
+  // Going back with unsaved changes asks first: save them as a version, or throw
+  // them away. With nothing unsaved, it just goes back.
+  const goBackTarget = ref<TeamVersionRead | null>(null)
+
   async function restoreVersion(version: TeamVersionRead) {
-    const ok = await confirm({
-      title: `Go back to Version ${version.number}?`,
-      description: 'The board is saved as a version first, so you can come back to it.',
-      confirmLabel: `Go back to Version ${version.number}`,
-    })
-    if (!ok) return
+    await refreshVersions()
+    if (!boardIsSaved.value && dayHasStudents.value) {
+      goBackTarget.value = version
+      return
+    }
+    await goBack(version, false)
+  }
+
+  async function goBack(version: TeamVersionRead, saveFirst: boolean) {
+    goBackTarget.value = null
     versionBusy.value = true
     versionError.value = null
     try {
       await $fetch('/api/team-formation/versions/restore', {
         method: 'POST',
-        body: { id: version.id },
+        body: { id: version.id, saveFirst },
       })
       generated.value = false
       noBidResults.value = []
@@ -907,6 +918,21 @@
   const boardIsFinal = computed(
     () => !!versionList.value?.versions.some((v) => v.matchesBoard && v.isFinal)
   )
+
+  // The saved version the board last matched, so after an edit the toolbar can
+  // say "Version 3 · edited". Falls back to the newest saved version.
+  const baseVersion = ref<number | null>(null)
+  watch(versionList, (list) => {
+    const match = list?.versions.find((v) => v.matchesBoard)
+    if (match) baseVersion.value = match.number
+  })
+  watch([semesterId, meetingDay], () => (baseVersion.value = null))
+  const versionButtonLabel = computed(() => {
+    if (boardIsFinal.value) return `Version ${boardVersion.value} · Final`
+    if (boardIsSaved.value || !versionList.value?.versions.length || !dayHasStudents.value)
+      return `Version ${boardVersion.value}`
+    return `Version ${baseVersion.value ?? versionList.value.versions[0]!.number} · edited`
+  })
 
   function startDescribe(version: TeamVersionRead) {
     editingVersionId.value = version.id
@@ -1959,7 +1985,7 @@
         />
         <UButton
           v-if="versionList && (dayHasStudents || versionList.versions.length)"
-          :label="boardIsFinal ? `Version ${boardVersion} · Final` : `Version ${boardVersion}`"
+          :label="versionButtonLabel"
           :icon="boardIsFinal ? 'i-heroicons-check-badge' : 'i-heroicons-clock'"
           :color="boardIsFinal ? 'success' : 'neutral'"
           variant="soft"
@@ -2560,6 +2586,33 @@
               />
             </li>
           </ul>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal
+      :open="!!goBackTarget"
+      title="You have changes that aren't saved"
+      :description="`Going back to Version ${goBackTarget?.number} replaces the board. What should happen to your changes?`"
+      :ui="{ footer: 'justify-end' }"
+      @update:open="(open) => { if (!open) goBackTarget = null }"
+    >
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <UButton label="Cancel" color="neutral" variant="soft" @click="() => { goBackTarget = null }" />
+          <UButton
+            label="Throw them away"
+            icon="i-heroicons-trash"
+            color="error"
+            variant="outline"
+            @click="goBack(goBackTarget!, false)"
+          />
+          <UButton
+            :label="`Save as Version ${versionList?.working} and go back`"
+            icon="i-heroicons-bookmark"
+            color="primary"
+            @click="goBack(goBackTarget!, true)"
+          />
         </div>
       </template>
     </UModal>

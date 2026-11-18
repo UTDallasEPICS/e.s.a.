@@ -45,8 +45,9 @@ Three steps, **Semester → Bid Files → Manage Teams**, with the steps on a le
      whole team. Click a student to see their preferences and spotlight the teams they ranked.
    - **All teams:** every other team as a card with rank badges, the padlock, Improve, and any ⚠.
    - **Words:** a fully locked team is a **project**; one still being worked on is a **team**.
-   - **Versions:** saved automatically before a regenerate or going back, or by hand. Go back, Make final,
-     Not final, delete.
+   - **Versions:** saved automatically on every Generate and before a regenerate, or by hand. The
+     toolbar shows "· edited" when the board has unsaved changes. Going back with unsaved changes asks
+     to save them or throw them away. Go back, Make final, Not final, delete.
 
 ## Design rule: computed, not AI
 

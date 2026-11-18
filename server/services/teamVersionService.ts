@@ -149,16 +149,19 @@ const putOnBoard = async (
   ])
 }
 
-// Puts a saved version back on the board, saving the board first. Teams or
+// Puts a saved version back on the board. saveFirst keeps the board's unsaved
+// changes as a version first; staff pick "throw them away" to skip it. Teams or
 // students deleted since the version was saved are skipped.
-const restoreVersion = async (id: string): Promise<void> => {
+const restoreVersion = async (id: string, saveFirst = true): Promise<void> => {
   const version = await prisma.teamVersion.findUnique({ where: { id } })
   if (!version) throw new Error('Version not found.')
-  await saveVersion(
-    version.semesterId,
-    version.meetingDay,
-    `Before going back to Version ${version.number}`
-  )
+  if (saveFirst) {
+    await saveVersion(
+      version.semesterId,
+      version.meetingDay,
+      `Before going back to Version ${version.number}`
+    )
+  }
   await putOnBoard(version)
 }
 
