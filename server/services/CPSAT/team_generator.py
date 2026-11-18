@@ -9,6 +9,8 @@ import sys
 from typing import TypedDict, Optional
 from ortools.sat.python import cp_model
 
+from skill_match import skill_fit_table
+
 
 StudentDict = TypedDict('StudentDict', {
     'id': str,
@@ -20,6 +22,10 @@ StudentDict = TypedDict('StudentDict', {
     'previousProject': Optional[str],
     'gender': str,
     'day': Optional[str],
+    'priorSemesters': int,
+    'prior3200Semesters': int,
+    'skills': str,
+    'skillScores': dict,
 }, total=False)
 
 ProjectDict = TypedDict('ProjectDict', {
@@ -29,6 +35,7 @@ ProjectDict = TypedDict('ProjectDict', {
     'day': Optional[str],
     'locked_count': int,
     'locked_upperclass_count': int,
+    'skills': str,
 }, total=False)
 
 ConfigDict = TypedDict('ConfigDict', {
@@ -40,6 +47,62 @@ ConfigDict = TypedDict('ConfigDict', {
     'max_upperclass_per_project': int,
     'min_upperclass_per_project': int,
 }, total=False)
+
+
+# Real scores (choice rank, returning bonus, gender, major fit) are multiples of 2.5; scaling
+# by 10 makes them integers, which CP-SAT needs.
+SCORE_SCALE = 10
+
+
+def experience_points(student: StudentDict, pref_index: int) -> int:
+    """
+    First tie-break between students who want the same project: a student who has been in
+    3200 before beats a first-timer, then more semesters in EPICS wins. Weighted by how high
+    the choice is, so the stronger student gets the better of two choices.
+    """
+    if pref_index >= 6:
+        return 0
+    experience = (10 if student.get('prior3200Semesters', 0) > 0 else 0) + min(student.get('priorSemesters', 0), 9)
+    return experience * (6 - pref_index)
+
+
+def fit_points(skill_fit: float, pref_index: int) -> int:
+    """Last tie-break: skill fit (0..1) between the student and the project, weighted like experience."""
+    if pref_index >= 6:
+        return 0
+    return round(max(0.0, min(1.0, skill_fit)) * 99) * (6 - pref_index)
+
+
+def solve_in_order(model: cp_model.CpModel, x: dict, objectives: list, time_limit: float):
+    """
+    Maximizes each objective in turn, holding every earlier one at the best value found, so
+    a tie-break can never trade away a real point or an earlier tie-break, however many
+    students it adds up over. Returns (status of the first solve, {student: {project: 0/1}},
+    value of the first objective, wall time), or None if the first solve finds nothing. A
+    tie-break stage that runs out of time keeps the previous stage's answer.
+    """
+    solver = cp_model.CpSolver()
+    first_status, values, score, wall_time = None, None, 0, 0.0
+    for i, objective in enumerate(objectives):
+        if i and isinstance(objective, int):
+            continue  # no terms at this level
+        model.Maximize(objective)
+        solver.parameters.max_time_in_seconds = time_limit if i == 0 else time_limit / 3
+        status = solver.Solve(model)
+        wall_time += solver.WallTime()
+        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            if i == 0:
+                return None
+            break
+        if i == 0:
+            first_status, score = status, solver.Value(objective)
+        values = {s: {p: solver.Value(v) for p, v in row.items()} for s, row in x.items()}
+        model.Add(objective >= solver.Value(objective))
+        model.ClearHints()
+        for s, row in x.items():
+            for p, v in row.items():
+                model.AddHint(v, values[s][p])
+    return first_status, values, score, wall_time
 
 
 def generate_teams(students_data: list[StudentDict], projects_data: list[ProjectDict], config: Optional[ConfigDict] = None):
@@ -77,6 +140,7 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
     # Create indices
     students = {s['id']: s for s in students_data}
     projects = {p['name']: p for p in projects_data}
+    fit_table = skill_fit_table(students_data, projects_data)  # last-level tie-break only
     student_ids = list(students.keys())
     project_names = list(projects.keys())
 
@@ -117,7 +181,7 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
 
     # CONSTRAINT 2c: Guarantee at least min_upperclass_per_project 3200-level students
     # on every project (e.g. "every team needs a 3200 to lead it"), counting any 3200s
-    # already locked in. Optional and off by default — with few enough 3200 students
+    # already locked in. Defaults to 1; 0 turns it off. With few enough 3200 students
     # relative to the number of teams, this can be infeasible; see the error message
     # below for that case.
     min_upperclass_per_project = config.get('min_upperclass_per_project')
@@ -149,7 +213,7 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
                     model.Add(x[s_id][p_name] == 0)
 
     # OBJECTIVE: Maximize satisfaction score
-    objective_terms = []
+    objective_terms, experience_terms, fit_terms = [], [], []
 
     for s_id in student_ids:
         student = students[s_id]
@@ -186,7 +250,10 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
                 if config.get('prioritize_returning_students', True) and is_returning and student['previousProject'] == p_name:
                     base_score *= 1.5
 
-                objective_terms.append(base_score * x[s_id][p_name])
+                objective_terms.append(round(base_score * SCORE_SCALE) * x[s_id][p_name])
+                experience_terms.append(experience_points(student, pref_index) * x[s_id][p_name])
+                fit = fit_table.get(s_id, {}).get(p_name, 0.0)
+                fit_terms.append(fit_points(fit, pref_index) * x[s_id][p_name])
 
     # SOFT CONSTRAINT: Gender balance (add penalty for imbalanced teams)
     if config.get('balance_gender', True):
@@ -225,8 +292,8 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
             model.Add(female_count != 1).OnlyEnforceIf(female_isolated.Not())
 
             # Apply penalty (negative score) for isolation
-            objective_terms.append(-500 * male_isolated)  # Penalty for 1 male among others
-            objective_terms.append(-500 * female_isolated)  # Penalty for 1 female among others
+            objective_terms.append(-500 * SCORE_SCALE * male_isolated)  # Penalty for 1 male among others
+            objective_terms.append(-500 * SCORE_SCALE * female_isolated)  # Penalty for 1 female among others
 
     # SOFT CONSTRAINT: Major fit based on project type (software/hardware adjacency)
     software_majors = {'CS', 'SE', 'DS'}
@@ -252,34 +319,26 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
                 bonus = 60
 
             if bonus > 0:
-                objective_terms.append(bonus * x[s_id][p_name])
+                objective_terms.append(bonus * SCORE_SCALE * x[s_id][p_name])
 
-    # Maximize total satisfaction
-    model.Maximize(sum(objective_terms))
+    # Maximize total satisfaction, then break ties by experience, then by skill fit
+    solved = solve_in_order(model, x, [sum(objective_terms), sum(experience_terms), sum(fit_terms)], 30.0)
 
-    # Solve
-    solver = cp_model.CpSolver()
-
-    # Set time limit (30 seconds)
-    solver.parameters.max_time_in_seconds = 30.0
-
-    status = solver.Solve(model)
-
-    if status == cp_model.OPTIMAL or status == cp_model.FEASIBLE:
-        # Extract solution
+    if solved is not None:
+        status, values, score, solve_time = solved
         teams = {p_name: [] for p_name in project_names}
 
         for s_id in student_ids:
             for p_name in project_names:
-                if solver.Value(x[s_id][p_name]) == 1:
+                if values[s_id][p_name] == 1:
                     teams[p_name].append(s_id)
                     break
 
         return {
             'success': True,
             'teams': teams,
-            'score': solver.ObjectiveValue(),
-            'solve_time': solver.WallTime(),
+            'score': score / SCORE_SCALE,
+            'solve_time': solve_time,
             'status': 'optimal' if status == cp_model.OPTIMAL else 'feasible',
         }
     else:
@@ -367,6 +426,7 @@ def suggest_upperclass_placements(students_data: list[StudentDict], projects_dat
     with_choices = [s for s in students_data if s.get('choices')]
     without_choices_ids = [s['id'] for s in students_data if not s.get('choices')]
     students = {s['id']: s for s in with_choices}
+    fit_table = skill_fit_table(with_choices, projects_data)  # last-level tie-break only
     student_ids = list(students.keys())
 
     def try_solve(max_rank: int):
@@ -390,9 +450,12 @@ def suggest_upperclass_placements(students_data: list[StudentDict], projects_dat
             locked_count = projects[p_name].get('locked_count', 0)
             team_size = sum(x[s_id][p_name] for s_id in student_ids)
             model.Add(team_size + locked_count <= config['max_team_size'])
-            model.Add(team_size + locked_count <= max_per_project)
+            # Every student in this pass is a 3200, so the cap only counts locked 3200s,
+            # not locked 2200s.
+            locked_upperclass_count = projects[p_name].get('locked_upperclass_count', 0)
+            model.Add(team_size + locked_upperclass_count <= max_per_project)
 
-        objective_terms = []
+        objective_terms, experience_terms, fit_terms = [], [], []
         for s_id in student_ids:
             student = students[s_id]
             is_returning = student.get('previousProject') is not None
@@ -402,15 +465,13 @@ def suggest_upperclass_placements(students_data: list[StudentDict], projects_dat
                     base_score = max(0, 1000 - pref_index * 300)
                     if is_returning and student['previousProject'] == p_name:
                         base_score *= 1.5
-                    objective_terms.append(base_score * x[s_id][p_name])
-        model.Maximize(sum(objective_terms))
+                    objective_terms.append(round(base_score * SCORE_SCALE) * x[s_id][p_name])
+                    experience_terms.append(experience_points(student, pref_index) * x[s_id][p_name])
+                    fit = fit_table.get(s_id, {}).get(p_name, 0.0)
+                    fit_terms.append(fit_points(fit, pref_index) * x[s_id][p_name])
 
-        solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = 15.0
-        status = solver.Solve(model)
-        if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-            return solver, x
-        return None
+        solved = solve_in_order(model, x, [sum(objective_terms), sum(experience_terms), sum(fit_terms)], 15.0)
+        return solved[1] if solved else None
 
     if not student_ids:
         return {'success': True, 'placements': [], 'usedFallbackThirdChoice': False, 'noChoicesStudentIds': without_choices_ids}
@@ -427,12 +488,12 @@ def suggest_upperclass_placements(students_data: list[StudentDict], projects_dat
             'error': 'Could not place every 3200 student within their top 3 choices given current team capacity. Try locking some manually first, or increase max team size.',
         }
 
-    solver, x = result
+    values = result
     placements = []
     for s_id in student_ids:
         student = students[s_id]
         for p_name in project_names:
-            if solver.Value(x[s_id][p_name]) == 1:
+            if values[s_id][p_name] == 1:
                 rank = student['choices'].index(p_name) + 1  # 1-indexed for readability
                 placements.append({
                     'studentId': s_id,
