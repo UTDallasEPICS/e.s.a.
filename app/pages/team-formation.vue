@@ -1490,6 +1490,34 @@
       : undefined
   }
 
+  // Moves read "1st → 3rd ↓": their pick now, then their pick after the move.
+  // Green ↑ when that's a higher pick, red ↓ when it's lower or not picked at all,
+  // grey when it's the same.
+  function pickText(rank: number | undefined) {
+    return rank ? ordinal(rank) : "didn't pick"
+  }
+
+  const MOVE_STYLE = {
+    better: { color: 'success', icon: 'i-heroicons-arrow-up', label: 'Happier there' },
+    worse: { color: 'error', icon: 'i-heroicons-arrow-down', label: 'Less happy there' },
+    same: { color: 'neutral', icon: 'i-heroicons-minus', label: 'Same either way' },
+  } as const
+
+  function moveStyle(now: number | undefined, after: number | undefined) {
+    const a = after ?? Infinity
+    const n = now ?? Infinity
+    return MOVE_STYLE[a < n ? 'better' : a > n ? 'worse' : 'same']
+  }
+
+  function moveRanks(studentId: string, teamId: string) {
+    const here = teamById(teamId)
+    const there = otherWorkbenchTeam(teamId)
+    if (!here || !there) return null
+    const now = boardRank(studentId, here.projectId)
+    const after = boardRank(studentId, there.projectId)
+    return { now: pickText(now), after: pickText(after), ...moveStyle(now, after) }
+  }
+
   function firstName(studentId: string) {
     return studentById.value.get(studentId)?.firstName ?? 'This student'
   }
@@ -2854,50 +2882,45 @@
               </div>
               <UButton label="Clear" size="xs" color="neutral" variant="ghost" @click="comparePicks = []" />
             </div>
-            <div class="grid gap-3 md:grid-cols-2">
-              <ol class="space-y-0.5 text-xs">
-                <li v-if="!compareChoices(comparePicks[0].studentId, []).length" class="text-amber-500">
-                  No bid submitted.
-                </li>
-                <li
-                  v-for="choice in compareChoices(comparePicks[0].studentId, workbenchTeamIds)"
-                  :key="choice.rank"
-                  :class="choice.inPlay ? 'font-medium' : 'text-gray-500'"
-                >
-                  {{ choice.rank }}. {{ choice.name }}
-                  <span v-if="choice.inPlay" class="font-normal text-gray-500">(on Workbench)</span>
-                </li>
-              </ol>
-              <ul class="space-y-2">
-                <li v-for="option in compareMoveOptions" :key="option.to.id" class="space-y-1">
-                  <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span class="flex flex-wrap items-center gap-1">
-                      Move to {{ option.to.projectName }}:
-                      <UBadge :color="rankColor(option.before)" variant="subtle" size="sm">{{ rankText(option.before) }}</UBadge>
-                      →
-                      <UBadge :color="rankColor(option.after)" variant="solid" size="sm">{{ rankText(option.after) }}</UBadge>
-                    </span>
-                    <UButton
-                      label="Move"
-                      size="xs"
-                      color="neutral"
-                      variant="soft"
-                      :disabled="boardBusy"
-                      @click="confirmCompareMove(option.to.id)"
-                    />
-                  </div>
-                  <ul v-if="option.warnings.length" class="space-y-0.5 text-xs text-amber-600 dark:text-amber-400">
-                    <li v-for="w in option.warnings" :key="w" class="flex items-start gap-1">
-                      <UIcon name="i-heroicons-exclamation-triangle" class="mt-0.5 shrink-0" />
-                      {{ w }}
-                    </li>
-                  </ul>
-                </li>
-                <li v-if="!compareMoveOptions.length" class="text-xs text-gray-500">
-                  Bring up another team to see moves.
-                </li>
-              </ul>
-            </div>
+            <!-- Their picks already show in the preferences bar and the All teams
+                 spotlight, so this only adds what's new: where a move would put them. -->
+            <ul class="space-y-2">
+              <li v-for="option in compareMoveOptions" :key="option.to.id" class="space-y-1">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span class="flex flex-wrap items-center gap-1">
+                    Move to {{ option.to.projectName }}:
+                    <span class="text-gray-700 dark:text-gray-300">{{ pickText(option.before) }}</span>
+                    →
+                    <UBadge
+                      :color="moveStyle(option.before, option.after).color"
+                      :trailing-icon="moveStyle(option.before, option.after).icon"
+                      :title="moveStyle(option.before, option.after).label"
+                      variant="subtle"
+                      size="sm"
+                    >
+                      {{ pickText(option.after) }}
+                    </UBadge>
+                  </span>
+                  <UButton
+                    label="Move"
+                    size="xs"
+                    color="neutral"
+                    variant="soft"
+                    :disabled="boardBusy"
+                    @click="confirmCompareMove(option.to.id)"
+                  />
+                </div>
+                <ul v-if="option.warnings.length" class="space-y-0.5 text-xs text-amber-600 dark:text-amber-400">
+                  <li v-for="w in option.warnings" :key="w" class="flex items-start gap-1">
+                    <UIcon name="i-heroicons-exclamation-triangle" class="mt-0.5 shrink-0" />
+                    {{ w }}
+                  </li>
+                </ul>
+              </li>
+              <li v-if="!compareMoveOptions.length" class="text-xs text-gray-500">
+                Bring up another team to see moves.
+              </li>
+            </ul>
           </template>
         </div>
 
@@ -2977,6 +3000,14 @@
               </div>
             </div>
 
+            <p
+              v-if="otherWorkbenchTeam(team.id)"
+              class="mb-1 truncate px-2 text-xs text-gray-500"
+              :title="`Their pick now → if moved to ${otherWorkbenchTeam(team.id)!.projectName}`"
+            >
+              Their pick now → if moved to
+              <span class="font-medium text-gray-700 dark:text-gray-300">{{ otherWorkbenchTeam(team.id)!.projectName }}</span>
+            </p>
             <ul class="space-y-1">
               <li
                 v-for="m in membershipsForTeam(team.id)"
@@ -3013,24 +3044,29 @@
                     </UBadge>
                   </span>
                   <span class="ms-auto flex shrink-0 items-center gap-1 text-xs text-gray-500">
-                    <template v-if="otherWorkbenchTeam(team.id)">here</template>
+                    <template v-if="moveRanks(m.studentId, team.id)">
+                      <span class="text-gray-700 dark:text-gray-300">
+                        {{ moveRanks(m.studentId, team.id)!.now }}
+                      </span>
+                      →
+                      <UBadge
+                        :color="moveRanks(m.studentId, team.id)!.color"
+                        :trailing-icon="moveRanks(m.studentId, team.id)!.icon"
+                        :title="moveRanks(m.studentId, team.id)!.label"
+                        variant="subtle"
+                        size="sm"
+                      >
+                        {{ moveRanks(m.studentId, team.id)!.after }}
+                      </UBadge>
+                    </template>
                     <UBadge
+                      v-else
                       :color="rankColor(boardRank(m.studentId, team.projectId))"
                       variant="subtle"
                       size="sm"
                     >
                       {{ rankText(boardRank(m.studentId, team.projectId)) }}
                     </UBadge>
-                    <template v-if="otherWorkbenchTeam(team.id)">
-                      · there
-                      <UBadge
-                        :color="rankColor(boardRank(m.studentId, otherWorkbenchTeam(team.id)!.projectId))"
-                        variant="subtle"
-                        size="sm"
-                      >
-                        {{ rankText(boardRank(m.studentId, otherWorkbenchTeam(team.id)!.projectId)) }}
-                      </UBadge>
-                    </template>
                     <UButton
                       :icon="m.locked ? 'i-heroicons-lock-closed' : 'i-heroicons-lock-open'"
                       :aria-label="m.locked ? 'Unlock student' : 'Lock student'"
