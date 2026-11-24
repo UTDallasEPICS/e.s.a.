@@ -542,7 +542,10 @@
         margin-bottom: 20px;
       "
     >
-      <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: #1a3a1a">
+      <h1
+        class="font-display"
+        style="font-size: 20px; font-weight: 700; color: var(--ui-text-highlighted)"
+      >
         Program Insights
       </h1>
       <div style="display: flex; gap: 10px; align-items: center">
@@ -553,8 +556,8 @@
           :disabled="exporting"
           style="
             padding: 6px 14px;
-            background: #1a3a1a;
-            color: #fff;
+            background: var(--ui-text-highlighted);
+            color: var(--ui-bg);
             border: none;
             border-radius: 6px;
             font-size: 12.5px;
@@ -786,14 +789,14 @@
           style="
             font-size: 34px;
             font-weight: 700;
-            color: #c45c1a;
+            color: var(--ui-primary);
             font-family: 'JetBrains Mono', monospace;
             margin-bottom: 6px;
           "
         >
           {{ avgSemesters }}
         </div>
-        <div style="font-size: 12.5px; color: #5a6b52; font-weight: 500">
+        <div style="font-size: 12.5px; color: var(--ui-text-muted); font-weight: 500">
           Avg. Semesters per Student
         </div>
       </div>
@@ -802,14 +805,14 @@
           style="
             font-size: 34px;
             font-weight: 700;
-            color: #10b981;
+            color: var(--ui-success);
             font-family: 'JetBrains Mono', monospace;
             margin-bottom: 6px;
           "
         >
           {{ firstChoicePct }}%
         </div>
-        <div style="font-size: 12.5px; color: #5a6b52; font-weight: 500">
+        <div style="font-size: 12.5px; color: var(--ui-text-muted); font-weight: 500">
           1st Choice Assignment Rate
         </div>
       </div>
@@ -818,14 +821,14 @@
           style="
             font-size: 34px;
             font-weight: 700;
-            color: #f59e0b;
+            color: var(--ui-warning);
             font-family: 'JetBrains Mono', monospace;
             margin-bottom: 6px;
           "
         >
           {{ returningPct }}%
         </div>
-        <div style="font-size: 12.5px; color: #5a6b52; font-weight: 500">
+        <div style="font-size: 12.5px; color: var(--ui-text-muted); font-weight: 500">
           Returned for 2+ Semesters · {{ returningCount }} students
         </div>
       </div>

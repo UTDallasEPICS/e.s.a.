@@ -329,7 +329,10 @@
 <template>
   <div style="padding: 28px 32px">
     <div class="section-title-row">
-      <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: #1a3a1a">
+      <h1
+        class="font-display"
+        style="font-size: 20px; font-weight: 700; color: var(--ui-text-highlighted)"
+      >
         Students
       </h1>
       <button class="primary-button" @click="showAddForm = !showAddForm">
@@ -415,7 +418,7 @@
         Reset
       </button>
 
-      <span style="color: #5a6b52; font-size: 12px; margin-left: auto"
+      <span style="color: var(--ui-text-muted); font-size: 12px; margin-left: auto"
         >{{ tableStudents.length }} results</span
       >
     </div>
@@ -445,9 +448,18 @@
 
     <!-- Student Breakdown Charts -->
     <details class="stat-card" style="margin: 16px 0; padding: 16px 20px">
-      <summary style="cursor: pointer; font-size: 15px; font-weight: 700; color: #1a3a1a">
+      <summary
+        style="
+          cursor: pointer;
+          font-size: 15px;
+          font-weight: 700;
+          color: var(--ui-text-highlighted);
+        "
+      >
         Student Demographics & Breakdown
-        <span style="font-size: 12px; font-weight: 400; color: #5a6b52; margin-left: 8px">
+        <span
+          style="font-size: 12px; font-weight: 400; color: var(--ui-text-muted); margin-left: 8px"
+        >
           Click to expand
         </span>
       </summary>
@@ -504,12 +516,12 @@
           <option value="EPCS 3200">EPCS 3200</option>
         </select>
 
-        <span style="font-size: 12px; color: #5a6b52; margin-left: auto">
+        <span style="font-size: 12px; color: var(--ui-text-muted); margin-left: auto">
           {{ filtered.length }} students
         </span>
       </div>
 
-      <p style="font-size: 12px; color: #5a6b52; margin: 12px 0">
+      <p style="font-size: 12px; color: var(--ui-text-muted); margin: 12px 0">
         Counts reflect the current student filters.
       </p>
 
@@ -527,9 +539,21 @@
             { title: 'Students by Gender', data: studentGenderBreakdown },
           ]"
           :key="chart.title"
-          style="border: 1px solid #dce5d7; border-radius: 8px; padding: 14px; background: #ffffff"
+          style="
+            border: 1px solid var(--ui-border);
+            border-radius: 8px;
+            padding: 14px;
+            background: var(--ui-bg);
+          "
         >
-          <summary style="cursor: pointer; font-size: 14px; font-weight: 600; color: #1a3a1a">
+          <summary
+            style="
+              cursor: pointer;
+              font-size: 14px;
+              font-weight: 600;
+              color: var(--ui-text-highlighted);
+            "
+          >
             {{ chart.title }}
           </summary>
 
@@ -541,7 +565,7 @@
                   justify-content: space-between;
                   gap: 8px;
                   font-size: 12px;
-                  color: #1a3a1a;
+                  color: var(--ui-text-highlighted);
                   margin-bottom: 6px;
                 "
               >
@@ -549,9 +573,16 @@
                 <strong>{{ item.count }}</strong>
               </div>
 
-              <div style="height: 9px; background: #e8eee4; border-radius: 6px; overflow: hidden">
+              <div
+                style="
+                  height: 9px;
+                  background: var(--ui-bg-elevated);
+                  border-radius: 6px;
+                  overflow: hidden;
+                "
+              >
                 <div
-                  style="height: 100%; background: #347a46; border-radius: 6px"
+                  style="height: 100%; background: var(--ui-success); border-radius: 6px"
                   :style="{
                     width: filtered.length ? `${(item.count / filtered.length) * 100}%` : '0%',
                   }"
@@ -559,7 +590,7 @@
               </div>
             </div>
 
-            <p v-if="chart.data.length === 0" style="font-size: 12px; color: #5a6b52">
+            <p v-if="chart.data.length === 0" style="font-size: 12px; color: var(--ui-text-muted)">
               No student data available.
             </p>
           </div>
@@ -611,7 +642,7 @@
           <button
             class="remove-button"
             @click="
-              studentBulkAction = 'Remove';
+              studentBulkAction = 'Remove'
               confirmingRemoval = true
             "
           >
@@ -647,7 +678,7 @@
           <template v-for="s in paginatedStudents" :key="s.id">
             <tr
               @click="toggleExpand(s.id)"
-              style="cursor: pointer; color: #1a3a1a; background: #ffffff"
+              style="cursor: pointer; color: var(--ui-text-highlighted); background: var(--ui-bg)"
             >
               <td class="selection-cell" @click.stop>
                 <input
@@ -671,7 +702,7 @@
                 </div>
               </td>
 
-              <td style="color: #5a6b52; font-size: 12px">
+              <td style="color: var(--ui-text-muted); font-size: 12px">
                 {{ s.email }}
               </td>
 
@@ -692,7 +723,13 @@
               </td>
 
               <td>
-                <span class="badge" style="background: #d4edda; color: #145214">
+                <span
+                  class="badge"
+                  style="
+                    background: color-mix(in srgb, var(--ui-success) 14%, transparent);
+                    color: var(--ui-text-highlighted);
+                  "
+                >
                   {{ s.semesters.length }}
                 </span>
               </td>
@@ -711,20 +748,25 @@
                 </template>
               </td>
             </tr>
-            <tr v-if="expanded === s.id" style="background: #f6f8f3">
+            <tr v-if="expanded === s.id" style="background: var(--ui-bg-elevated)">
               <td colspan="9" style="padding: 12px 18px">
                 <div
                   v-if="editingStudentId === s.id"
                   style="
-                    background: #ffffff;
+                    background: var(--ui-bg);
                     padding: 20px;
-                    border: 1px solid #dce5d7;
+                    border: 1px solid var(--ui-border);
                     border-radius: 8px;
                     margin-bottom: 16px;
                   "
                 >
                   <h3
-                    style="font-size: 16px; font-weight: 700; color: #1a3a1a; margin-bottom: 16px"
+                    style="
+                      font-size: 16px;
+                      font-weight: 700;
+                      color: var(--ui-text-highlighted);
+                      margin-bottom: 16px;
+                    "
                   >
                     Edit Student
                   </h3>
@@ -798,7 +840,7 @@
                         font-weight: 700;
                         text-transform: uppercase;
                         letter-spacing: 0.06em;
-                        color: #5a6b52;
+                        color: var(--ui-text-muted);
                         margin-bottom: 10px;
                       "
                     >
@@ -806,7 +848,11 @@
                     </div>
                     <table
                       class="data-table"
-                      style="width: 100%; background: #ffffff; color: #1a3a1a"
+                      style="
+                        width: 100%;
+                        background: var(--ui-bg);
+                        color: var(--ui-text-highlighted);
+                      "
                     >
                       <thead>
                         <tr>
@@ -816,10 +862,10 @@
                       </thead>
                       <tbody>
                         <tr v-for="sem in s.semesters" :key="sem">
-                          <td style="color: #1a3a1a; white-space: nowrap">
+                          <td style="color: var(--ui-text-highlighted); white-space: nowrap">
                             {{ getSemesterLabel(sem) }}
                           </td>
-                          <td style="color: #1a3a1a">
+                          <td style="color: var(--ui-text-highlighted)">
                             <template v-if="getStudentProjectsForSemester(s.id, sem).length">
                               <button
                                 v-for="project in getStudentProjectsForSemester(s.id, sem)"
@@ -830,7 +876,7 @@
                                 {{ project.name }}
                               </button>
                             </template>
-                            <span v-else style="color: #5a6b52; font-size: 12px"
+                            <span v-else style="color: var(--ui-text-muted); font-size: 12px"
                               >No project recorded</span
                             >
                           </td>
@@ -845,25 +891,33 @@
                         font-weight: 700;
                         text-transform: uppercase;
                         letter-spacing: 0.06em;
-                        color: #5a6b52;
+                        color: var(--ui-text-muted);
                         margin-bottom: 6px;
                       "
                     >
                       Student Profile
                     </div>
-                    <div style="font-size: 12px; color: #1a3a1a; margin-bottom: 6px">
+                    <div
+                      style="font-size: 12px; color: var(--ui-text-highlighted); margin-bottom: 6px"
+                    >
                       <strong>Race/Ethnicity:</strong> {{ s.raceEthnicity || 'Not provided' }}
                     </div>
-                    <div style="font-size: 12px; color: #1a3a1a; margin-bottom: 6px">
+                    <div
+                      style="font-size: 12px; color: var(--ui-text-highlighted); margin-bottom: 6px"
+                    >
                       <strong>Major:</strong> {{ s.major }}
                     </div>
-                    <div style="font-size: 12px; color: #1a3a1a; margin-bottom: 6px">
+                    <div
+                      style="font-size: 12px; color: var(--ui-text-highlighted); margin-bottom: 6px"
+                    >
                       <strong>Year:</strong> {{ getClassStanding(s.year) }}
                     </div>
-                    <div style="font-size: 12px; color: #1a3a1a; margin-bottom: 6px">
+                    <div
+                      style="font-size: 12px; color: var(--ui-text-highlighted); margin-bottom: 6px"
+                    >
                       <strong>Gender:</strong> {{ s.gender }}
                     </div>
-                    <div style="font-size: 12px; color: #5a6b52">
+                    <div style="font-size: 12px; color: var(--ui-text-muted)">
                       <strong>Project Assignments:</strong>
                       {{ teams.filter((team) => team.studentIds.includes(s.id)).length }}
                       semester-specific assignments
@@ -886,7 +940,7 @@
         padding: 12px 4px;
       "
     >
-      <span style="font-size: 13px; color: #5a6b52">
+      <span style="font-size: 13px; color: var(--ui-text-muted)">
         <template v-if="filtered.length === 0"> No students found </template>
         <template v-else>
           Showing
@@ -932,7 +986,7 @@
   }
 
   .students-enrollment-heading small {
-    color: #5a6b52;
+    color: var(--ui-text-muted);
     font-size: 12px;
   }
 
@@ -954,28 +1008,28 @@
   }
 
   .students-enrollment-metric:first-child {
-    border-left: 1px solid #d9e2d9;
+    border-left: 1px solid var(--ui-border);
   }
 
   .students-enrollment-metric + .students-enrollment-metric {
-    border-left: 1px solid #d9e2d9;
+    border-left: 1px solid var(--ui-border);
   }
 
   .students-enrollment-metric strong {
     font-size: 26px;
     line-height: 1.1;
-    color: #1a3a1a;
+    color: var(--ui-text-highlighted);
   }
 
   .students-enrollment-metric span {
     font-size: 14px;
     font-weight: 700;
-    color: #1a3a1a;
+    color: var(--ui-text-highlighted);
   }
 
   .students-enrollment-metric small {
     font-size: 12px;
-    color: #5a6b52;
+    color: var(--ui-text-muted);
   }
 
   @media (max-width: 650px) {
@@ -1004,7 +1058,7 @@
   .student-expand-arrow {
     display: inline-block;
     font-size: 11px;
-    color: #5a6b52;
+    color: var(--ui-text-muted);
     transition: transform 0.2s ease;
   }
 

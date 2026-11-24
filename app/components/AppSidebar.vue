@@ -12,7 +12,10 @@
   const isDark = computed(() => colorMode.value === 'dark')
 
   const items = computed<NavigationMenuItem[]>(() => [
-    { label: 'Database', icon: 'i-heroicons-circle-stack', to: '/database' },
+    // Database is Shivani's redesign (re-themed to match). The old table view stays
+    // reachable until the new one covers everything it does.
+    { label: 'Database', icon: 'i-heroicons-circle-stack', to: '/database-redesign' },
+    { label: 'Old database', icon: 'i-heroicons-table-cells', to: '/database' },
     { label: 'Team Formation', icon: 'i-heroicons-user-group', to: '/team-formation' },
     { label: 'Automation', icon: 'i-heroicons-bolt', to: '/automation' },
     ...(session.value?.user.role === 'ADMIN'
@@ -36,7 +39,7 @@
     v-model:open="menuOpen"
     collapsible
     :toggle="false"
-    class="sticky top-0 h-svh bg-default"
+    class="bg-default sticky top-0 h-svh"
     :ui="{ footer: 'flex-col items-stretch gap-1 border-t border-default' }"
   >
     <template #header="{ collapsed, collapse }">
@@ -45,7 +48,7 @@
         to="/"
         class="flex min-w-0 flex-1 items-center gap-2 text-lg font-bold"
       >
-        <UIcon name="i-heroicons-cube-transparent" class="size-7 shrink-0 text-primary-500" />
+        <UIcon name="i-heroicons-cube-transparent" class="text-primary-500 size-7 shrink-0" />
         <span>ESA</span>
       </NuxtLink>
       <UButton

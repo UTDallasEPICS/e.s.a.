@@ -95,11 +95,16 @@
   <div style="padding: 28px 32px; height: 100vh; display: flex; flex-direction: column">
     <h1
       class="font-display"
-      style="font-size: 20px; font-weight: 700; color: #1a3a1a; margin-bottom: 6px"
+      style="
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--ui-text-highlighted);
+        margin-bottom: 6px;
+      "
     >
       AI Database Assistant
     </h1>
-    <p style="font-size: 12.5px; color: #5a6b52; margin-bottom: 18px">
+    <p style="font-size: 12.5px; color: var(--ui-text-muted); margin-bottom: 18px">
       Ask natural language questions about your EPICS program data.
     </p>
 
@@ -110,17 +115,17 @@
         @click="input = s"
         style="
           padding: 5px 11px;
-          background: #f2f0eb;
-          border: 1px solid #cdd8c5;
+          background: var(--ui-bg-elevated);
+          border: 1px solid var(--ui-border);
           border-radius: 20px;
           font-size: 12px;
           cursor: pointer;
-          color: #1a3a1a;
+          color: var(--ui-text-highlighted);
           font-family: Inter;
           transition: background 0.15s;
         "
-        @mouseover="($event.target as HTMLElement).style.background = '#fff8f4'"
-        @mouseout="($event.target as HTMLElement).style.background = '#f2f0eb'"
+        @mouseover="($event.target as HTMLElement).style.background = 'var(--ui-bg-elevated)'"
+        @mouseout="($event.target as HTMLElement).style.background = 'var(--ui-bg-elevated)'"
       >
         {{ s }}
       </button>
@@ -149,8 +154,8 @@
             width: 28px;
             height: 28px;
             border-radius: 50%;
-            background: #1a3a1a;
-            color: #fff;
+            background: var(--ui-text-highlighted);
+            color: var(--ui-bg);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -170,8 +175,8 @@
             width: 28px;
             height: 28px;
             border-radius: 50%;
-            background: #1a3a1a;
-            color: #fff;
+            background: var(--ui-text-highlighted);
+            color: var(--ui-bg);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -180,7 +185,7 @@
         >
           ⬡
         </div>
-        <div class="chat-bubble-ai" style="color: #5a6b52; font-style: italic">
+        <div class="chat-bubble-ai" style="color: var(--ui-text-muted); font-style: italic">
           Querying database…
         </div>
       </div>
@@ -199,8 +204,8 @@
         @click="send"
         style="
           padding: 10px 20px;
-          background: #1a3a1a;
-          color: #fff;
+          background: var(--ui-text-highlighted);
+          color: var(--ui-bg);
           border: none;
           border-radius: 8px;
           font-size: 13.5px;

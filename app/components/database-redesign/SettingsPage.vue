@@ -26,7 +26,17 @@
     resetGraphs: []
   }>()
 
-  const colorOptions: { key: keyof ColorPalette; label: string; description: string }[] = [
+  // Page colours now come from the app theme; only the graph colours are editable here.
+  const CHART_KEYS = [
+    'chartText',
+    'chartGrid',
+    'classChart',
+    'majorChart',
+    'genderChart',
+    'genderChartSecondary',
+    'raceChart',
+  ]
+  const allColorOptions: { key: keyof ColorPalette; label: string; description: string }[] = [
     { key: 'primary', label: 'Primary color', description: 'Headings, controls, and key actions' },
     { key: 'accent', label: 'Accent color', description: 'Links, highlights, and active states' },
     { key: 'background', label: 'Page background', description: 'Main workspace background' },
@@ -94,6 +104,7 @@
       description: 'Bars in the race and ethnicity chart',
     },
   ]
+  const colorOptions = allColorOptions.filter((o) => CHART_KEYS.includes(o.key))
   const pendingRecovery = ref<{ key: string; action: 'restore' | 'delete' } | null>(null)
 
   function updateColor(event: Event, key: keyof ColorPalette) {

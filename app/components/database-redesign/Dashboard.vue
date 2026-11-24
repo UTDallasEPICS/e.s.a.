@@ -222,7 +222,9 @@
   )
   const aiResultsChartType = computed<AIChartType>(() => aiResultsChart.value?.type ?? 'bar')
   const aiResultsChartSupported = computed(() => aiResultsChart.value !== undefined)
-  const aiResultsChartRenderType = computed<ChartJsType>(() => chartRenderType(aiResultsChartType.value))
+  const aiResultsChartRenderType = computed<ChartJsType>(() =>
+    chartRenderType(aiResultsChartType.value)
+  )
   const aiResultsChartData = computed(() =>
     buildAIChartData(
       aiResultsChart.value?.labels ?? [],
@@ -286,22 +288,18 @@
       const data =
         type === 'scatter' || type === 'bubble'
           ? values.map((value, index) => ({
-            x: index,
-            y: value,
-            ...(type === 'bubble'
-              ? { r: Math.max(4, Math.min(24, Math.sqrt(Math.abs(value)) * 3)) }
-              : {}),
-          }))
+              x: index,
+              y: value,
+              ...(type === 'bubble'
+                ? { r: Math.max(4, Math.min(24, Math.sqrt(Math.abs(value)) * 3)) }
+                : {}),
+            }))
           : values
       const color = chartPalette[seriesIndex % chartPalette.length] ?? '#075b91'
       return {
         label,
         data,
-        backgroundColor: isCircular
-          ? chartPalette
-          : type === 'area'
-            ? `${color}33`
-            : color,
+        backgroundColor: isCircular ? chartPalette : type === 'area' ? `${color}33` : color,
         borderColor: isCircular ? '#ffffff' : color,
         borderWidth: isCircular ? 2 : 1,
         borderRadius: ['bar', 'horizontalBar', 'stackedBar'].includes(type) ? 10 : undefined,
@@ -448,7 +446,10 @@
         return
       }
 
-      if (legacyResponse.plan.operation === 'count_projects' || legacyResponse.plan.operation === 'count') {
+      if (
+        legacyResponse.plan.operation === 'count_projects' ||
+        legacyResponse.plan.operation === 'count'
+      ) {
         aiStudentCount.value = legacyResponse.data.count ?? null
         aiResultOperation.value = 'count_projects'
         return
@@ -906,7 +907,7 @@
         display: flex;
         align-items: center;
         margin-bottom: 24px;
-        border: 1px solid #8ca5bf;
+        border: 1px solid var(--ui-text-muted);
         border-radius: 10px;
         overflow: hidden;
       "
@@ -931,23 +932,23 @@
       <button
         type="button"
         @click="
-          aiMode = !aiMode;
-          searchQuery = '';
-          aiV1Response = null;
-          aiResults = [];
-          aiProjects = [];
-          aiAnalyticsPlan = null;
-          aiAnalyticsRows = [];
-          aiAnalyticsSummary = null;
-          aiResultOperation = '';
-          aiStudentCount = null;
-          aiResultSemester = '';
+          aiMode = !aiMode
+          searchQuery = ''
+          aiV1Response = null
+          aiResults = []
+          aiProjects = []
+          aiAnalyticsPlan = null
+          aiAnalyticsRows = []
+          aiAnalyticsSummary = null
+          aiResultOperation = ''
+          aiStudentCount = null
+          aiResultSemester = ''
           aiError = ''
         "
         :aria-pressed="aiMode"
         :style="{
-          background: aiMode ? '#075b91' : '#e5e7eb',
-          color: aiMode ? '#ffffff' : '#374151',
+          background: aiMode ? 'var(--ui-info)' : 'var(--ui-border)',
+          color: aiMode ? 'var(--ui-bg)' : 'var(--ui-text-highlighted)',
           border: 'none',
           borderRadius: '20px',
           padding: '8px 14px',
@@ -972,7 +973,7 @@
     >
       <p v-if="aiLoading">Analyzing your question...</p>
 
-      <p v-else-if="aiError" style="color: #b91c1c">
+      <p v-else-if="aiError" style="color: var(--ui-error)">
         {{ aiError }}
       </p>
 
@@ -985,9 +986,9 @@
               display: flex;
               align-items: center;
               justify-content: center;
-              background: #eaf3f9;
+              background: var(--ui-bg-elevated);
               border-radius: 12px;
-              color: #075b91;
+              color: var(--ui-info);
               font-size: 20px;
               flex-shrink: 0;
             "
@@ -996,21 +997,30 @@
           </div>
 
           <div>
-            <h3 style="font-size: 19px; font-weight: 650; color: #1e293b; margin: 0">
+            <h3
+              style="
+                font-size: 19px;
+                font-weight: 650;
+                color: var(--ui-text-highlighted);
+                margin: 0;
+              "
+            >
               AI Insights
             </h3>
 
-            <p style="font-size: 13px; color: #64748b; margin: 5px 0 0">
-              {{ aiV1Response ? aiV1StatusLabel :
-                aiResultOperation === 'analytics'
-                  ? `${aiAnalyticsLabel} analytics from ESA database records`
-                  : aiResultOperation === 'count_students'
-                    ? 'Student enrollment summary'
-                    : aiResultOperation === 'student_count_by_year'
-                      ? 'Student enrollment by year'
-                      : aiResultOperation === 'student_count_by_major'
-                        ? 'Student enrollment by major'
-                        : 'Results from ESA database records'
+            <p style="font-size: 13px; color: var(--ui-text-muted); margin: 5px 0 0">
+              {{
+                aiV1Response
+                  ? aiV1StatusLabel
+                  : aiResultOperation === 'analytics'
+                    ? `${aiAnalyticsLabel} analytics from ESA database records`
+                    : aiResultOperation === 'count_students'
+                      ? 'Student enrollment summary'
+                      : aiResultOperation === 'student_count_by_year'
+                        ? 'Student enrollment by year'
+                        : aiResultOperation === 'student_count_by_major'
+                          ? 'Student enrollment by major'
+                          : 'Results from ESA database records'
               }}
               {{ aiResultsSemester ? `— ${aiResultsSemester}` : '' }}
             </p>
@@ -1022,12 +1032,17 @@
             role="status"
             :style="{
               padding: '14px 18px',
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--ui-border)',
               borderRadius: '10px',
-              background: aiV1Response.status === 'answer' ? '#f0f9ff' : '#f8fafc',
-              color: aiV1Response.status === 'privacy_restricted' || aiV1Response.status === 'execution_error'
-                ? '#9f1239'
-                : '#334155',
+              background:
+                aiV1Response.status === 'answer'
+                  ? 'var(--ui-bg-elevated)'
+                  : 'var(--ui-bg-elevated)',
+              color:
+                aiV1Response.status === 'privacy_restricted' ||
+                aiV1Response.status === 'execution_error'
+                  ? 'var(--ui-error)'
+                  : 'var(--ui-text-highlighted)',
               marginBottom: '18px',
             }"
           >
@@ -1039,17 +1054,17 @@
             style="
               padding: 28px;
               text-align: center;
-              background: #ffffff;
-              border: 1px solid #e2e8e5;
+              background: var(--ui-bg);
+              border: 1px solid var(--ui-border);
               border-radius: 16px;
               margin-bottom: 24px;
               box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
             "
           >
-            <div style="font-size: 40px; font-weight: 700; color: #075b91">
+            <div style="font-size: 40px; font-weight: 700; color: var(--ui-info)">
               {{ aiV1Response.summary.value.toLocaleString() }}
             </div>
-            <p style="margin: 8px 0 0; color: #64748b">
+            <p style="margin: 8px 0 0; color: var(--ui-text-muted)">
               {{ aiV1Response.summary.label }}
             </p>
           </div>
@@ -1067,15 +1082,17 @@
           </ClientOnly>
 
           <div
-            v-if="aiV1Response.result && aiV1Response.result.rows.length > 0 && !aiV1Response.summary"
+            v-if="
+              aiV1Response.result && aiV1Response.result.rows.length > 0 && !aiV1Response.summary
+            "
             style="
               width: 100%;
               min-width: 0;
               overflow-x: auto;
-              border: 1px solid #e2e8f0;
+              border: 1px solid var(--ui-border);
               border-radius: 14px;
               margin: 20px 0 24px;
-              background: #ffffff;
+              background: var(--ui-bg);
             "
           >
             <table
@@ -1087,16 +1104,19 @@
               "
             >
               <thead>
-                <tr style="background: #f8fafc">
+                <tr style="background: var(--ui-bg-elevated)">
                   <th
                     v-for="column in aiV1Response.result.columns"
                     :key="column.key"
                     :style="{
-                      textAlign: column.role === 'metric' || column.role === 'calculation' ? 'right' : 'left',
+                      textAlign:
+                        column.role === 'metric' || column.role === 'calculation'
+                          ? 'right'
+                          : 'left',
                       padding: '16px 20px',
-                      color: '#475569',
+                      color: 'var(--ui-text-muted)',
                       fontWeight: 600,
-                      borderBottom: '1px solid #e2e8f0',
+                      borderBottom: '1px solid var(--ui-border)',
                       whiteSpace: 'nowrap',
                     }"
                   >
@@ -1108,17 +1128,26 @@
                 <tr
                   v-for="(row, rowIndex) in aiV1Response.result.rows"
                   :key="row.key"
-                  :style="{ background: rowIndex % 2 === 0 ? '#ffffff' : '#f8fafc' }"
+                  :style="{
+                    background: rowIndex % 2 === 0 ? 'var(--ui-bg)' : 'var(--ui-bg-elevated)',
+                  }"
                 >
                   <td
                     v-for="column in aiV1Response.result.columns"
                     :key="`${row.key}-${column.key}`"
                     :style="{
                       padding: '16px 20px',
-                      color: column.role === 'metric' || column.role === 'calculation' ? '#075b91' : '#334155',
-                      fontWeight: column.role === 'metric' || column.role === 'calculation' ? 700 : 500,
-                      textAlign: column.role === 'metric' || column.role === 'calculation' ? 'right' : 'left',
-                      borderBottom: '1px solid #f1f5f9',
+                      color:
+                        column.role === 'metric' || column.role === 'calculation'
+                          ? 'var(--ui-info)'
+                          : 'var(--ui-text-highlighted)',
+                      fontWeight:
+                        column.role === 'metric' || column.role === 'calculation' ? 700 : 500,
+                      textAlign:
+                        column.role === 'metric' || column.role === 'calculation'
+                          ? 'right'
+                          : 'left',
+                      borderBottom: '1px solid var(--ui-bg-elevated)',
                       whiteSpace: 'nowrap',
                     }"
                   >
@@ -1130,26 +1159,37 @@
           </div>
 
           <p
-            v-if="aiV1Response.result && (!aiV1Response.result.complete || aiV1Response.result.hasMore)"
-            style="margin: 12px 0 20px; font-size: 13px; color: #92400e"
+            v-if="
+              aiV1Response.result && (!aiV1Response.result.complete || aiV1Response.result.hasMore)
+            "
+            style="margin: 12px 0 20px; font-size: 13px; color: var(--ui-warning)"
           >
             Results are limited: showing {{ aiV1Response.result.rows.length }}
             {{ aiV1Response.result.kind === 'aggregate' ? 'groups' : 'records' }} (limit
             {{ aiV1Response.result.limit }}).
-            {{ aiV1Response.result.hasMore ? 'More results are available.' : 'The full result exceeded the display limit.' }}
+            {{
+              aiV1Response.result.hasMore
+                ? 'More results are available.'
+                : 'The full result exceeded the display limit.'
+            }}
           </p>
 
-          <p v-if="aiV1Response.result" style="margin: 12px 0 20px; font-size: 12px; color: #64748b">
+          <p
+            v-if="aiV1Response.result"
+            style="margin: 12px 0 20px; font-size: 12px; color: var(--ui-text-muted)"
+          >
             Source: ESA database · {{ aiV1Response.result.model }} records.
           </p>
         </section>
 
         <div v-if="!aiV1Response && aiResultOperation === 'search_projects'">
-          <p style="color: #4b5563; margin-bottom: 16px">
+          <p style="color: var(--ui-text-muted); margin-bottom: 16px">
             {{ aiProjects.length }} matching projects displayed
           </p>
 
-          <p v-if="aiProjects.length === 0" style="color: #4b5563">No matching projects found.</p>
+          <p v-if="aiProjects.length === 0" style="color: var(--ui-text-muted)">
+            No matching projects found.
+          </p>
 
           <div
             style="
@@ -1163,27 +1203,37 @@
               :key="project.id"
               style="
                 padding: 18px;
-                border: 1px solid #e2e8f0;
+                border: 1px solid var(--ui-border);
                 border-radius: 12px;
-                background: #f8fafc;
+                background: var(--ui-bg-elevated);
                 display: flex;
                 flex-direction: column;
                 gap: 12px;
               "
             >
-              <h4 style="color: #0f172a; font-size: 16px; font-weight: 600; margin: 0">
+              <h4
+                style="
+                  color: var(--ui-text-highlighted);
+                  font-size: 16px;
+                  font-weight: 600;
+                  margin: 0;
+                "
+              >
                 {{ project.name }}
               </h4>
 
-              <p v-if="project.description" style="color: #64748b; font-size: 13px; margin: 0">
+              <p
+                v-if="project.description"
+                style="color: var(--ui-text-muted); font-size: 13px; margin: 0"
+              >
                 {{ project.description }}
               </p>
 
               <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto">
                 <span
                   style="
-                    background: #dbeafe;
-                    color: #1e40af;
+                    background: color-mix(in srgb, var(--ui-info) 14%, transparent);
+                    color: var(--ui-info);
                     padding: 5px 10px;
                     border-radius: 20px;
                     font-size: 12px;
@@ -1195,8 +1245,8 @@
 
                 <span
                   style="
-                    background: #e2e8f0;
-                    color: #334155;
+                    background: var(--ui-border);
+                    color: var(--ui-text-highlighted);
                     padding: 5px 10px;
                     border-radius: 20px;
                     font-size: 12px;
@@ -1210,23 +1260,26 @@
           </div>
         </div>
 
-        <section v-if="!aiV1Response && aiResultOperation === 'analytics'" style="min-width: 0; width: 100%">
+        <section
+          v-if="!aiV1Response && aiResultOperation === 'analytics'"
+          style="min-width: 0; width: 100%"
+        >
           <div
             v-if="aiAnalyticsView === 'summary' && aiAnalyticsSummary"
             style="
               padding: 28px;
               text-align: center;
-              background: #ffffff;
-              border: 1px solid #e2e8e5;
+              background: var(--ui-bg);
+              border: 1px solid var(--ui-border);
               border-radius: 16px;
               margin-bottom: 24px;
               box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
             "
           >
-            <div style="font-size: 40px; font-weight: 700; color: #075b91">
+            <div style="font-size: 40px; font-weight: 700; color: var(--ui-info)">
               {{ aiAnalyticsSummary.value.toLocaleString() }}
             </div>
-            <p style="margin: 8px 0 0; color: #64748b">
+            <p style="margin: 8px 0 0; color: var(--ui-text-muted)">
               {{ aiAnalyticsSummary.label }}
             </p>
           </div>
@@ -1235,10 +1288,10 @@
             v-else-if="aiAnalyticsRows.length === 0"
             style="
               padding: 20px 24px;
-              border: 1px solid #e2e8f0;
+              border: 1px solid var(--ui-border);
               border-radius: 12px;
-              background: #f8fafc;
-              color: #475569;
+              background: var(--ui-bg-elevated);
+              color: var(--ui-text-muted);
               margin-bottom: 20px;
             "
           >
@@ -1246,7 +1299,11 @@
           </div>
 
           <ClientOnly
-            v-if="aiAnalyticsView !== 'summary' && aiAnalyticsView !== 'table' && aiAnalyticsRows.length > 0"
+            v-if="
+              aiAnalyticsView !== 'summary' &&
+              aiAnalyticsView !== 'table' &&
+              aiAnalyticsRows.length > 0
+            "
           >
             <div :style="aiAnalyticsChartStyle" style="max-width: 100%; margin: 8px 0 24px">
               <Chart
@@ -1263,10 +1320,10 @@
               width: 100%;
               min-width: 0;
               overflow-x: auto;
-              border: 1px solid #e2e8f0;
+              border: 1px solid var(--ui-border);
               border-radius: 14px;
               margin: 20px 0 24px;
-              background: #ffffff;
+              background: var(--ui-bg);
             "
           >
             <table
@@ -1278,16 +1335,16 @@
               "
             >
               <thead>
-                <tr style="background: #f8fafc">
+                <tr style="background: var(--ui-bg-elevated)">
                   <th
                     v-for="column in aiAnalyticsColumns"
                     :key="column.key"
                     :style="{
                       textAlign: column.kind === 'metric' ? 'right' : 'left',
                       padding: '16px 20px',
-                      color: '#475569',
+                      color: 'var(--ui-text-muted)',
                       fontWeight: 600,
-                      borderBottom: '1px solid #e2e8f0',
+                      borderBottom: '1px solid var(--ui-border)',
                       whiteSpace: 'nowrap',
                     }"
                   >
@@ -1299,17 +1356,20 @@
                 <tr
                   v-for="(row, rowIndex) in aiAnalyticsRows"
                   :key="rowIndex"
-                  :style="{ background: rowIndex % 2 === 0 ? '#ffffff' : '#f8fafc' }"
+                  :style="{
+                    background: rowIndex % 2 === 0 ? 'var(--ui-bg)' : 'var(--ui-bg-elevated)',
+                  }"
                 >
                   <td
                     v-for="column in aiAnalyticsColumns"
                     :key="`${rowIndex}-${column.key}`"
                     :style="{
                       padding: '16px 20px',
-                      color: column.kind === 'metric' ? '#075b91' : '#334155',
+                      color:
+                        column.kind === 'metric' ? 'var(--ui-info)' : 'var(--ui-text-highlighted)',
                       fontWeight: column.kind === 'metric' ? 700 : 500,
                       textAlign: column.kind === 'metric' ? 'right' : 'left',
-                      borderBottom: '1px solid #f1f5f9',
+                      borderBottom: '1px solid var(--ui-bg-elevated)',
                       fontVariantNumeric: column.kind === 'metric' ? 'tabular-nums' : undefined,
                       whiteSpace: 'nowrap',
                     }"
@@ -1321,7 +1381,7 @@
             </table>
           </div>
 
-          <p style="margin: 12px 0 20px; font-size: 12px; color: #64748b">
+          <p style="margin: 12px 0 20px; font-size: 12px; color: var(--ui-text-muted)">
             Source: ESA database · {{ aiAnalyticsLabel }}.
           </p>
         </section>
@@ -1331,8 +1391,8 @@
           style="
             padding: 28px;
             text-align: center;
-            background: #ffffff;
-            border: 1px solid #e2e8e5;
+            background: var(--ui-bg);
+            border: 1px solid var(--ui-border);
             border-radius: 16px;
             margin-bottom: 24px;
             box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
@@ -1340,7 +1400,7 @@
         >
           <div
             v-if="aiStudentCount !== null"
-            style="font-size: 40px; font-weight: 700; color: #1a3a1a"
+            style="font-size: 40px; font-weight: 700; color: var(--ui-text-highlighted)"
           >
             {{ aiStudentCount }}
           </div>
@@ -1355,7 +1415,7 @@
           style="
             font-size: 48px;
             font-weight: 700;
-            color: #075b91;
+            color: var(--ui-info);
             letter-spacing: -1.5px;
             line-height: 1.2;
           "
@@ -1365,7 +1425,7 @@
             style="
               font-size: 48px;
               font-weight: 700;
-              color: #075b91;
+              color: var(--ui-info);
               letter-spacing: -1.5px;
               line-height: 1.2;
             "
@@ -1382,7 +1442,8 @@
 
         <p
           v-if="
-            !aiV1Response && ['student_count_by_major', 'student_count_by_year'].includes(aiResultOperation) &&
+            !aiV1Response &&
+            ['student_count_by_major', 'student_count_by_year'].includes(aiResultOperation) &&
             aiResults.length === 0
           "
         >
@@ -1410,23 +1471,23 @@
         <div
           v-if="!aiV1Response && aiResults.length > 0"
           style="
-            border: 1px solid #e2e8f0;
+            border: 1px solid var(--ui-border);
             border-radius: 14px;
             overflow: hidden;
             margin-top: 24px;
-            background: #ffffff;
+            background: var(--ui-bg);
           "
         >
           <table style="width: 100%; border-collapse: collapse; font-size: 14px">
             <thead>
-              <tr style="background: #f8fafc">
+              <tr style="background: var(--ui-bg-elevated)">
                 <th
                   style="
                     text-align: left;
                     padding: 16px 20px;
-                    color: #475569;
+                    color: var(--ui-text-muted);
                     font-weight: 600;
-                    border-bottom: 1px solid #e2e8f0;
+                    border-bottom: 1px solid var(--ui-border);
                   "
                 >
                   {{ aiResultOperation === 'student_count_by_year' ? 'Year' : 'Major' }}
@@ -1436,9 +1497,9 @@
                   style="
                     text-align: right;
                     padding: 16px 20px;
-                    color: #475569;
+                    color: var(--ui-text-muted);
                     font-weight: 600;
-                    border-bottom: 1px solid #e2e8f0;
+                    border-bottom: 1px solid var(--ui-border);
                   "
                 >
                   Students
@@ -1451,15 +1512,15 @@
                 v-for="(item, index) in aiResults"
                 :key="item.label"
                 :style="{
-                  background: index % 2 === 0 ? '#ffffff' : '#f8fafc',
+                  background: index % 2 === 0 ? 'var(--ui-bg)' : 'var(--ui-bg-elevated)',
                 }"
               >
                 <td
                   style="
                     padding: 16px 20px;
-                    color: #334155;
+                    color: var(--ui-text-highlighted);
                     font-weight: 500;
-                    border-bottom: 1px solid #f1f5f9;
+                    border-bottom: 1px solid var(--ui-bg-elevated);
                   "
                 >
                   {{ item.label }}
@@ -1469,9 +1530,9 @@
                   style="
                     padding: 16px 20px;
                     text-align: right;
-                    color: #075b91;
+                    color: var(--ui-info);
                     font-weight: 700;
-                    border-bottom: 1px solid #f1f5f9;
+                    border-bottom: 1px solid var(--ui-bg-elevated);
                     font-variant-numeric: tabular-nums;
                   "
                 >
@@ -1568,7 +1629,7 @@
                 <button
                   class="record-link"
                   @click="
-                    selectedDashboardProjectId = project.id;
+                    selectedDashboardProjectId = project.id
                     popupSemester =
                       selectedSemester !== 'all' && project.semesters.includes(selectedSemester)
                         ? selectedSemester
@@ -1632,8 +1693,8 @@
         aria-modal="true"
         aria-label="Project details"
         style="
-          background: #ffffff;
-          color: #1a3a1a;
+          background: var(--ui-bg);
+          color: var(--ui-text-highlighted);
           width: 100%;
           max-width: 850px;
           max-height: 90vh;
@@ -1649,7 +1710,7 @@
             <h2 style="font-size: 22px; font-weight: 700">
               {{ selectedDashboardProject.name }}
             </h2>
-            <p style="color: #5a6b52; margin-top: 6px">
+            <p style="color: var(--ui-text-muted); margin-top: 6px">
               {{ getPartnerById(selectedDashboardProject.partnerId)?.name }}
             </p>
           </div>
@@ -1668,7 +1729,11 @@
             v-for="semesterId in selectedDashboardProject.semesters"
             :key="semesterId"
             class="secondary-button"
-            :style="popupSemester === semesterId ? { background: '#1a3a1a', color: '#ffffff' } : {}"
+            :style="
+              popupSemester === semesterId
+                ? { background: 'var(--ui-text-highlighted)', color: 'var(--ui-bg)' }
+                : {}
+            "
             @click="popupSemester = semesterId"
           >
             {{ getSemesterLabel(semesterId) }}
@@ -1691,19 +1756,19 @@
           <div
             v-for="student in officialProjectRosters[selectedDashboardProject.id] ?? []"
             :key="`official-${student.name}`"
-            style="padding: 10px 0; border-bottom: 1px solid #e2e8dc"
+            style="padding: 10px 0; border-bottom: 1px solid var(--ui-border)"
           >
             <div style="font-weight: 600">{{ student.name }}</div>
-            <div style="font-size: 13px; color: #5a6b52">{{ student.major }}</div>
+            <div style="font-size: 13px; color: var(--ui-text-muted)">{{ student.major }}</div>
           </div>
 
           <div
             v-for="student in popupStudents"
             :key="student.id"
-            style="padding: 10px 0; border-bottom: 1px solid #e2e8dc"
+            style="padding: 10px 0; border-bottom: 1px solid var(--ui-border)"
           >
             <div style="font-weight: 600">{{ student.name }}</div>
-            <div style="font-size: 13px; color: #5a6b52">{{ student.major }}</div>
+            <div style="font-size: 13px; color: var(--ui-text-muted)">{{ student.major }}</div>
           </div>
 
           <p
@@ -1711,7 +1776,7 @@
               popupStudents.length === 0 &&
               !officialProjectRosters[selectedDashboardProject.id]?.length
             "
-            style="color: #5a6b52"
+            style="color: var(--ui-text-muted)"
           >
             No student assignments recorded for this semester.
           </p>
@@ -1720,7 +1785,7 @@
         <div style="margin-top: 24px">
           <h3 style="font-weight: 700; margin-bottom: 8px">Status Notes</h3>
 
-          <p style="color: #5a6b52">
+          <p style="color: var(--ui-text-muted)">
             {{
               selectedDashboardProject.semesterDetails?.find(
                 (detail) => detail.semesterId === popupSemester
@@ -1742,7 +1807,7 @@
             }}
           </div>
 
-          <div style="font-size: 13px; color: #5a6b52; margin-top: 4px">
+          <div style="font-size: 13px; color: var(--ui-text-muted); margin-top: 4px">
             {{
               selectedDashboardProject.semesterDetails?.find(
                 (detail) => detail.semesterId === popupSemester
@@ -1752,7 +1817,7 @@
             }}
           </div>
 
-          <div style="font-size: 13px; color: #5a6b52; margin-top: 4px">
+          <div style="font-size: 13px; color: var(--ui-text-muted); margin-top: 4px">
             {{
               selectedDashboardProject.semesterDetails?.find(
                 (detail) => detail.semesterId === popupSemester
@@ -1762,7 +1827,7 @@
             }}
           </div>
 
-          <p style="font-size: 12px; color: #5a6b52; margin-top: 6px">
+          <p style="font-size: 12px; color: var(--ui-text-muted); margin-top: 6px">
             Contact for {{ getSemesterLabel(popupSemester) }}
           </p>
         </div>
@@ -1789,8 +1854,8 @@
               v-for="skill in popupTeamSkills"
               :key="skill"
               style="
-                background: #edf5e8;
-                color: #1a3a1a;
+                background: var(--ui-bg-elevated);
+                color: var(--ui-text-highlighted);
                 padding: 6px 12px;
                 border-radius: 16px;
                 font-size: 13px;
@@ -1800,7 +1865,7 @@
             </span>
           </div>
 
-          <p v-if="popupTeamSkills.length === 0" style="color: #5a6b52">
+          <p v-if="popupTeamSkills.length === 0" style="color: var(--ui-text-muted)">
             No skills added for this semester.
           </p>
         </div>
@@ -1831,6 +1896,6 @@
   }
 
   .course-enrollment-item + .course-enrollment-item {
-    border-left: 1px solid #d9e2d9;
+    border-left: 1px solid var(--ui-border);
   }
 </style>

@@ -610,7 +610,10 @@
 <template>
   <div style="padding: 28px 32px">
     <div class="section-title-row">
-      <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: #1a3a1a">
+      <h1
+        class="font-display"
+        style="font-size: 20px; font-weight: 700; color: var(--ui-text-highlighted)"
+      >
         Projects
       </h1>
       <div class="title-actions">
@@ -844,7 +847,7 @@
         <option value="all">All Partners</option>
         <option v-for="p in partners" :key="p.id" :value="p.id">{{ p.name }}</option>
       </select>
-      <span style="color: #5a6b52; font-size: 12px; margin-left: auto"
+      <span style="color: var(--ui-text-muted); font-size: 12px; margin-left: auto"
         >{{ filtered.length }} projects</span
       >
     </div>
@@ -897,8 +900,8 @@
           </div>
           <div style="flex: 1">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px">
-              <span style="font-weight: 700; font-size: 14px; color: #1a3a1a">
-                <span v-if="pr.projectNumber" class="mono" style="color: #c45c1a"
+              <span style="font-weight: 700; font-size: 14px; color: var(--ui-text-highlighted)">
+                <span v-if="pr.projectNumber" class="mono" style="color: var(--ui-primary)"
                   >#{{ pr.projectNumber }}</span
                 >
                 {{ pr.name }}
@@ -934,19 +937,19 @@
                 Edit Project
               </button>
             </div>
-            <div style="font-size: 12px; color: #5a6b52">
+            <div style="font-size: 12px; color: var(--ui-text-muted)">
               {{ getPartnerById(pr.partnerId)?.name }} · {{ pr.description }}
             </div>
           </div>
           <div style="display: flex; gap: 20px; align-items: center">
             <div style="text-align: center">
-              <div class="mono" style="font-weight: 700; font-size: 18px; color: #c45c1a">
+              <div class="mono" style="font-weight: 700; font-size: 18px; color: var(--ui-primary)">
                 {{ pr.semesters.length }}
               </div>
-              <div style="font-size: 10.5px; color: #5a6b52">semesters</div>
+              <div style="font-size: 10.5px; color: var(--ui-text-muted)">semesters</div>
             </div>
 
-            <span style="color: #5a6b52; font-size: 18px">
+            <span style="color: var(--ui-text-muted); font-size: 18px">
               {{ expanded === pr.id ? '▲' : '▼' }}
             </span>
           </div>
@@ -966,7 +969,7 @@
               class="cancel-button"
               type="button"
               @click="
-                editingProjectId = null;
+                editingProjectId = null
                 editDraft = null
               "
             >
@@ -1072,10 +1075,10 @@
                 width: 220px;
                 max-width: 100%;
                 padding: 10px 12px;
-                border: 1px solid #cbd5c0;
+                border: 1px solid var(--ui-border);
                 border-radius: 8px;
-                background: #ffffff;
-                color: #1a3a1a;
+                background: var(--ui-bg);
+                color: var(--ui-text-highlighted);
                 font-size: 13px;
                 font-weight: 600;
                 cursor: pointer;
@@ -1120,9 +1123,9 @@
                 border: 1px solid #ddd;
                 border-radius: 6px;
                 margin-top: 6px;
-                background: #ffffff;
-                color: #1a3a1a;
-                caret-color: #1a3a1a;
+                background: var(--ui-bg);
+                color: var(--ui-text-highlighted);
+                caret-color: var(--ui-text-highlighted);
               "
             ></textarea>
 
@@ -1296,7 +1299,7 @@
                     <button
                       class="cancel-button"
                       @click="
-                        editingSkillsKey = null;
+                        editingSkillsKey = null
                         skillDraft = ''
                       "
                     >
@@ -1345,7 +1348,7 @@
         padding: 12px 4px;
       "
     >
-      <span style="font-size: 13px; color: #5a6b52">
+      <span style="font-size: 13px; color: var(--ui-text-muted)">
         <template v-if="filtered.length === 0"> No projects found </template>
         <template v-else>
           Showing

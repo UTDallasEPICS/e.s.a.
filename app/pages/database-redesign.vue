@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { ref, watch, onMounted } from 'vue'
+  import { computed, ref, watch, onMounted } from 'vue'
   import Dashboard from '~/components/database-redesign/Dashboard.vue'
   import StudentsPage from '~/components/database-redesign/StudentsPage.vue'
   import ProjectsPage from '~/components/database-redesign/ProjectsPage.vue'
@@ -27,8 +27,34 @@
     | 'chat'
     | 'intake'
     | 'settings'
-  const page = ref<Page>('dashboard')
-  const theme = ref<'light' | 'dark'>('light')
+  const route = useRoute()
+  const router = useRouter()
+  const PAGES: Page[] = [
+    'dashboard',
+    'students',
+    'projects',
+    'partners',
+    'insights',
+    'chat',
+    'intake',
+    'settings',
+  ]
+  const page = ref<Page>(
+    PAGES.includes(route.query.section as Page) ? (route.query.section as Page) : 'dashboard'
+  )
+  watch(page, (section) => {
+    router.replace({
+      query: { ...route.query, section: section === 'dashboard' ? undefined : section },
+    })
+  })
+  // Light/dark follows the app's colour mode (the sidebar's Dark mode button).
+  const colorMode = useColorMode()
+  const theme = computed<'light' | 'dark'>({
+    get: () => (colorMode.value === 'dark' ? 'dark' : 'light'),
+    set: (value) => {
+      colorMode.preference = value
+    },
+  })
 
   const defaultPalettes: ThemePalettes = {
     light: {
@@ -43,12 +69,12 @@
       navigationBackground: '#122612',
       navigationText: '#ffffff',
       navigationActive: '#c45c1a',
-      chartText: '#1a3a1a',
-      chartGrid: '#d5dfd0',
+      chartText: '#6b7280',
+      chartGrid: '#e5e7eb',
       classChart: '#0f766e',
-      majorChart: '#c45c1a',
-      genderChart: '#2d6a2d',
-      genderChartSecondary: '#e47a35',
+      majorChart: '#16a34a',
+      genderChart: '#2563eb',
+      genderChartSecondary: '#db2777',
       raceChart: '#6366f1',
     },
     dark: {
@@ -63,12 +89,12 @@
       navigationBackground: '#09150b',
       navigationText: '#edf4e9',
       navigationActive: '#e47a35',
-      chartText: '#f1f7ee',
-      chartGrid: '#49624c',
+      chartText: '#9ca3af',
+      chartGrid: '#374151',
       classChart: '#5eead4',
-      majorChart: '#fb923c',
-      genderChart: '#86efac',
-      genderChartSecondary: '#fdba74',
+      majorChart: '#4ade80',
+      genderChart: '#93c5fd',
+      genderChartSecondary: '#f9a8d4',
       raceChart: '#a5b4fc',
     },
   }
@@ -118,20 +144,8 @@
     ([activeTheme, palettes]) => {
       if (!import.meta.client) return
 
-      document.documentElement.dataset.theme = activeTheme
       const palette = palettes[activeTheme]
       const root = document.documentElement.style
-      root.setProperty('--background', palette.background)
-      root.setProperty('--card', palette.card)
-      root.setProperty('--foreground', palette.foreground)
-      root.setProperty('--primary', palette.primary)
-      root.setProperty('--secondary', palette.secondary)
-      root.setProperty('--muted-foreground', palette.mutedForeground)
-      root.setProperty('--accent', palette.accent)
-      root.setProperty('--border', palette.border)
-      root.setProperty('--navigation-background', palette.navigationBackground)
-      root.setProperty('--navigation-text', palette.navigationText)
-      root.setProperty('--navigation-active', palette.navigationActive)
       root.setProperty('--chart-text', palette.chartText)
       root.setProperty('--chart-grid', palette.chartGrid)
       root.setProperty('--class-chart', palette.classChart)
@@ -139,7 +153,6 @@
       root.setProperty('--gender-chart', palette.genderChart)
       root.setProperty('--gender-chart-secondary', palette.genderChartSecondary)
       root.setProperty('--race-chart', palette.raceChart)
-      localStorage.setItem('epics-theme', activeTheme)
       localStorage.setItem('epics-color-palettes', JSON.stringify(palettes))
     },
     { deep: true }
@@ -196,22 +209,19 @@
     page.value = 'insights'
   }
 
-  const NAV: { id: Page; label: string; marker: string }[] = [
-    { id: 'dashboard', label: 'Dashboard', marker: 'D' },
-    { id: 'students', label: 'Students', marker: 'S' },
-    { id: 'projects', label: 'Projects', marker: 'P' },
-    { id: 'insights', label: 'Insights', marker: 'I' },
-    { id: 'settings', label: 'Settings', marker: 'ST' },
+  const NAV: { value: Page; label: string; icon: string }[] = [
+    { value: 'dashboard', label: 'Dashboard', icon: 'i-heroicons-squares-2x2' },
+    { value: 'students', label: 'Students', icon: 'i-heroicons-academic-cap' },
+    { value: 'projects', label: 'Projects', icon: 'i-heroicons-folder' },
+    { value: 'insights', label: 'Insights', icon: 'i-heroicons-chart-bar' },
+    { value: 'settings', label: 'Settings', icon: 'i-heroicons-cog-6-tooth' },
   ]
+  // Clicking the tab you're already on still resets it (back to the list).
+  const tab = computed({
+    get: () => page.value,
+    set: (value) => goToPage(value as string),
+  })
   onMounted(() => {
-    const savedTheme = localStorage.getItem('epics-theme')
-
-    if (savedTheme === 'light' || savedTheme === 'dark') {
-      theme.value = savedTheme
-    } else {
-      theme.value = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-    }
-
     colorPalettes.value = {
       light: { ...defaultPalettes.light },
       dark: { ...defaultPalettes.dark },
@@ -238,61 +248,15 @@
 </script>
 
 <template>
-  <div style="display: flex; min-height: 100vh">
-    <nav class="sidebar">
-      <div style="padding: 22px 18px 16px">
-        <div
-          class="font-display brand-text"
-          style="font-size: 15px; font-weight: 700; color: #fff; letter-spacing: -0.01em"
-        >
-          EPICS
-        </div>
-        <div
-          class="nav-label"
-          style="
-            font-size: 10.5px;
-            color: rgba(255, 255, 255, 0.4);
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            margin-top: 2px;
-          "
-        >
-          Program Tracker
-        </div>
-      </div>
-      <div style="flex: 1">
-        <div
-          v-for="item in NAV"
-          :key="item.id"
-          class="nav-item"
-          :class="{ active: page === item.id }"
-          @click="goToPage(item.id)"
-        >
-          <span class="nav-marker">{{ item.marker }}</span>
-          <span class="nav-label">{{ item.label }}</span>
-        </div>
-      </div>
-      <div style="padding: 16px 18px; border-top: 1px solid rgba(255, 255, 255, 0.08)">
-        <button
-          class="theme-toggle"
-          :aria-label="`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`"
-          @click="theme = theme === 'light' ? 'dark' : 'light'"
-        >
-          <span class="theme-toggle-track" :class="{ dark: theme === 'dark' }">
-            <span class="theme-toggle-thumb" />
-          </span>
-          <span class="nav-label">{{ theme === 'light' ? 'Light mode' : 'Dark mode' }}</span>
-        </button>
-        <div class="nav-label" style="font-size: 11px; color: rgba(255, 255, 255, 0.35)">
-          Andrea's Dashboard
-        </div>
-        <div class="nav-label" style="font-size: 10.5px; color: rgba(255, 255, 255, 0.2)">
-          Program coordination workspace
-        </div>
-      </div>
-    </nav>
+  <div class="db-redesign min-h-screen">
+    <header
+      class="border-default bg-default/90 sticky top-0 z-30 flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-2 backdrop-blur sm:px-6"
+    >
+      <h1 class="text-highlighted text-base font-semibold">Database</h1>
+      <UTabs v-model="tab" :items="NAV" :content="false" variant="link" size="sm" />
+    </header>
 
-    <main class="main-content" style="flex: 1">
+    <main class="main-content">
       <Dashboard
         v-if="page === 'dashboard'"
         @navigate="goToPage"

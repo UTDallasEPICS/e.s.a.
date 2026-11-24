@@ -3,7 +3,7 @@
   // the inactive-account page don't. Below lg the menu hides behind ≡; Team
   // Formation has its own ≡ in its step rail, so it skips the small top bar.
   const route = useRoute()
-  const showMenu = computed(() => !['/auth', '/inactive', '/database-redesign'].includes(route.path))
+  const showMenu = computed(() => !['/auth', '/inactive'].includes(route.path))
   const showTopBar = computed(() => showMenu.value && route.path !== '/team-formation')
   const menuOpen = useNavMenu()
 </script>
