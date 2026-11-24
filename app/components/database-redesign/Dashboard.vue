@@ -378,6 +378,22 @@
     return { ...base, scales } as unknown as ChartOptions<ChartJsType>
   }
 
+  // Switching AI mode on or off starts a fresh search.
+  function toggleAiMode() {
+    aiMode.value = !aiMode.value
+    searchQuery.value = ''
+    aiV1Response.value = null
+    aiResults.value = []
+    aiProjects.value = []
+    aiAnalyticsPlan.value = null
+    aiAnalyticsRows.value = []
+    aiAnalyticsSummary.value = null
+    aiResultOperation.value = ''
+    aiStudentCount.value = null
+    aiResultSemester.value = ''
+    aiError.value = ''
+  }
+
   async function runAISearch() {
     const question = searchQuery.value.trim()
 
@@ -645,6 +661,16 @@
   )
 
   const popupSemester = ref('')
+
+  // Opens a project's popup on the selected semester, or its latest one when it
+  // didn't run in the selected semester.
+  function openDashboardProject(project: { id: string; semesters: string[] }) {
+    selectedDashboardProjectId.value = project.id
+    popupSemester.value =
+      selectedSemester.value !== 'all' && project.semesters.includes(selectedSemester.value)
+        ? selectedSemester.value
+        : (project.semesters[project.semesters.length - 1] ?? '')
+  }
 
   const popupTeamSkills = computed(() => {
     const project = selectedDashboardProject.value
@@ -931,20 +957,7 @@
 
       <button
         type="button"
-        @click="
-          aiMode = !aiMode
-          searchQuery = ''
-          aiV1Response = null
-          aiResults = []
-          aiProjects = []
-          aiAnalyticsPlan = null
-          aiAnalyticsRows = []
-          aiAnalyticsSummary = null
-          aiResultOperation = ''
-          aiStudentCount = null
-          aiResultSemester = ''
-          aiError = ''
-        "
+        @click="toggleAiMode"
         :aria-pressed="aiMode"
         :style="{
           background: aiMode ? 'var(--ui-info)' : 'var(--ui-border)',
@@ -1626,16 +1639,7 @@
           <tbody>
             <tr v-for="project in filteredProjects.slice(0, 8)" :key="project.id">
               <td>
-                <button
-                  class="record-link"
-                  @click="
-                    selectedDashboardProjectId = project.id
-                    popupSemester =
-                      selectedSemester !== 'all' && project.semesters.includes(selectedSemester)
-                        ? selectedSemester
-                        : (project.semesters[project.semesters.length - 1] ?? '')
-                  "
-                >
+                <button class="record-link" @click="openDashboardProject(project)">
                   <span v-if="project.projectNumber" class="mono"
                     >#{{ project.projectNumber }}</span
                   >

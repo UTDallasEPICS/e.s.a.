@@ -136,6 +136,16 @@
     currentPage.value = 1
   })
 
+  function closeProjectEdit() {
+    editingProjectId.value = null
+    editDraft.value = null
+  }
+
+  function cancelSkillsEdit() {
+    editingSkillsKey.value = null
+    skillDraft.value = ''
+  }
+
   function applyProjectSearch() {
     projectSearch.value = projectSearchDraft.value.trim()
     selectedProjects.value = []
@@ -965,16 +975,7 @@
               <h2>Edit {{ pr.name }}</h2>
               <p>Update the current project or add semester-specific contacts for a future term.</p>
             </div>
-            <button
-              class="cancel-button"
-              type="button"
-              @click="
-                editingProjectId = null
-                editDraft = null
-              "
-            >
-              Close
-            </button>
+            <button class="cancel-button" type="button" @click="closeProjectEdit">Close</button>
           </div>
           <div class="form-grid">
             <label
@@ -1296,15 +1297,7 @@
                     >
                       Confirm Save Skills
                     </button>
-                    <button
-                      class="cancel-button"
-                      @click="
-                        editingSkillsKey = null
-                        skillDraft = ''
-                      "
-                    >
-                      Cancel
-                    </button>
+                    <button class="cancel-button" @click="cancelSkillsEdit">Cancel</button>
                   </div>
                   <span>Example: React, Python, CAD, Data Analysis</span>
                 </div>

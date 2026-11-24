@@ -173,6 +173,11 @@
     editingStudentId.value = null
   }
 
+  function askRemoveSelected() {
+    studentBulkAction.value = 'Remove'
+    confirmingRemoval.value = true
+  }
+
   function getProject(id: string) {
     return projects.find((project) => project.id === id)
   }
@@ -639,15 +644,7 @@
           <button class="secondary-button" @click="confirmingRemoval = true">
             Apply to Selected
           </button>
-          <button
-            class="remove-button"
-            @click="
-              studentBulkAction = 'Remove'
-              confirmingRemoval = true
-            "
-          >
-            Remove Selected
-          </button>
+          <button class="remove-button" @click="askRemoveSelected">Remove Selected</button>
         </template>
       </div>
     </div>
