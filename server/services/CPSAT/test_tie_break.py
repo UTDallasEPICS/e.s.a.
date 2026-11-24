@@ -3,10 +3,10 @@ import unittest
 from team_generator import generate_teams, suggest_upperclass_placements
 
 
-def student(s_id, choices, prior=0, prior_3200=0):
+def student(s_id, choices, prior=0, prior_3200=0, skills=''):
     return {
         'id': s_id, 'major': 'CS', 'class': '3200', 'choices': choices, 'gender': 'Male',
-        'day': 'Wednesday', 'priorSemesters': prior, 'prior3200Semesters': prior_3200,
+        'day': 'Wednesday', 'priorSemesters': prior, 'prior3200Semesters': prior_3200, 'skills': skills,
     }
 
 
@@ -39,6 +39,36 @@ class TieBreakTests(unittest.TestCase):
         # unranked spot. Real choice scores win; the tie-break only settles true ties.
         students = [student('vet', ['A', 'B'], prior=5, prior_3200=2), student('new', ['A'])]
         self.assertEqual(self.winner_of_a(students), 'new')
+
+    def test_skill_fit_breaks_a_full_tie(self):
+        # Same experience, same choices: the student whose skills match project A wins it.
+        projects = [{'name': 'A', 'type': 'SW', 'day': 'Wednesday', 'skills': 'Python, Flask, SQL'},
+                    {'name': 'B', 'type': 'SW', 'day': 'Wednesday', 'skills': 'Welding'}]
+        students = [student('weak', ['A', 'B'], prior=1, skills='Welding, CAD'),
+                    student('fit', ['A', 'B'], prior=1, skills='Python, SQL')]
+        for order in (students, students[::-1]):
+            result = generate_teams(order, projects, self.config)
+            self.assertTrue(result['success'])
+            self.assertEqual(result['teams']['A'][0], 'fit')
+
+    def test_skill_fit_never_beats_experience(self):
+        projects = [{'name': 'A', 'type': 'SW', 'day': 'Wednesday', 'skills': 'Python'},
+                    {'name': 'B', 'type': 'SW', 'day': 'Wednesday', 'skills': 'Welding'}]
+        students = [student('vet', ['A', 'B'], prior=3, skills='Welding'),
+                    student('fit', ['A', 'B'], prior=1, skills='Python')]
+        result = generate_teams(students, projects, self.config)
+        self.assertEqual(result['teams']['A'][0], 'vet')
+
+    def test_provided_skill_scores_override_local(self):
+        # Locally llm_high fits A not at all, but its provided score says a perfect fit, which
+        # beats local_high's partial local fit. B fits nobody, so only A's fit decides.
+        projects = [{'name': 'A', 'type': 'SW', 'day': 'Wednesday', 'skills': 'Python'},
+                    {'name': 'B', 'type': 'SW', 'day': 'Wednesday', 'skills': 'Ceramics'}]
+        a = student('llm_high', ['A', 'B'], prior=1, skills='Welding')
+        a['skillScores'] = {'A': 1.0}
+        b = student('local_high', ['A', 'B'], prior=1, skills='Python, Welding')
+        result = generate_teams([b, a], projects, self.config)
+        self.assertEqual(result['teams']['A'][0], 'llm_high')
 
     def test_suggest_3200_uses_the_same_order(self):
         students = [student('new', ['A', 'B'], prior=4), student('back', ['A', 'B'], prior=1, prior_3200=1)]

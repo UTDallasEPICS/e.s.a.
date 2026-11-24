@@ -6,9 +6,13 @@ import { dirname, join, resolve } from 'path';
 
 // Some hosts (notably recent macOS) only have `python3` on PATH, not `python`; others
 // (Windows, older setups) are the reverse. Try both rather than hardcoding one.
+// Probed once and cached: spawnSync blocks the event loop.
+let pythonCommand: string | undefined;
 function resolvePythonCommand(): string {
+  if (pythonCommand) return pythonCommand;
   for (const candidate of ['python3', 'python']) {
-    if (!spawnSync(candidate, ['--version']).error) return candidate;
+    // status 0, not just "spawned": Windows' Store alias python3.exe runs and exits 9009.
+    if (spawnSync(candidate, ['--version']).status === 0) return (pythonCommand = candidate);
   }
   throw new Error('No Python interpreter found on PATH (tried python3, python).');
 }
@@ -30,6 +34,11 @@ export type Student = {
   // break ties between students who want the same project.
   priorSemesters?: number;
   prior3200Semesters?: number;
+  // Free-text skills from the bid form. Used with Project.skills for the last-level tie-break.
+  skills?: string;
+  // Optional precomputed skill fit (0..1) per project name, e.g. from the LLM scorer. When
+  // absent the solver computes a local TF-IDF cosine from `skills` itself.
+  skillScores?: Record<string, number>;
 };
 
 export type Project = {
@@ -43,6 +52,8 @@ export type Project = {
   // Of those locked students, how many are 3200-level — counted separately against
   // max_upperclass_per_project (which only caps 3200s, not the team as a whole).
   lockedUpperclassCount?: number;
+  // Skills the project needs (comma separated). Empty = no skill signal for tie-breaks.
+  skills?: string;
 };
 
 // Defines a mapping from project names to lists of students (team assignments).
@@ -140,7 +151,13 @@ function runPythonCPSAT<T extends { success: boolean; error?: string }>(inputDat
     pythonProcess.on('close', (code: number | null) => {
       if (code !== 0) {
         console.error('Python stderr:', stderr);
-        reject(new Error(`Python process exited with code ${code}: ${stderr}`));
+        // main() prints {success:false, error} to stdout before exiting 1 — prefer
+        // that message (e.g. a config ValueError) over raw stderr.
+        let message: string | undefined;
+        try {
+          message = (JSON.parse(stdout) as { error?: string }).error;
+        } catch {}
+        reject(new Error(message || `Python process exited with code ${code}: ${stderr}`));
         return;
       }
 
@@ -191,12 +208,17 @@ export async function generateTeamsORTools(
       previousProject: s.previousProject,
       gender: s.gender,
       day: s.day,
+      priorSemesters: s.priorSemesters ?? 0,
+      prior3200Semesters: s.prior3200Semesters ?? 0,
+      skills: s.skills ?? '',
+      skillScores: s.skillScores,
     })),
     projects: projects.map(p => ({
       id: p.id,
       name: p.name,
       type: p.type,
       day: p.day,
+      skills: p.skills ?? '',
       locked_count: p.lockedCount ?? 0,
       locked_upperclass_count: p.lockedUpperclassCount ?? 0,
     })),
@@ -246,10 +268,16 @@ export async function suggestUpperclassPlacements(
       id: s.id,
       choices: s.choices,
       previousProject: s.previousProject,
+      priorSemesters: s.priorSemesters ?? 0,
+      prior3200Semesters: s.prior3200Semesters ?? 0,
+      skills: s.skills ?? '',
+      skillScores: s.skillScores,
     })),
     projects: projects.map(p => ({
       name: p.name,
+      skills: p.skills ?? '',
       locked_count: p.lockedCount ?? 0,
+      locked_upperclass_count: p.lockedUpperclassCount ?? 0,
     })),
     config: config || { max_team_size: 6, max_upperclass_per_project: 4 },
   };

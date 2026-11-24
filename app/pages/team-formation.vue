@@ -190,7 +190,9 @@
             enrollment ? titleCase(enrollment.year) : '',
             enrollment ? titleCase(enrollment.gender) : '',
             enrollment?.skills.join('; ') ?? '',
-            enrollment?.comments ?? '',
+            [enrollment?.noBid ? '[No bid]' : '', enrollment?.comments ?? '']
+              .filter(Boolean)
+              .join(' '),
             membership.locked ? 'Yes' : 'No',
           ])
         }
@@ -224,8 +226,10 @@
   // count. Steps 1 and 2 cover both meeting days; Manage Teams (lock 3200s,
   // generate, arrange) works on one day at a time, picked with the "Working on"
   // toggle. Picking a semester jumps ahead (see selectSemester).
-  const STEP_KEYS = ['semester', 'bids', 'teams'] as const
+  const STEP_KEYS = ['semester', 'bids', 'teams', 'finalize'] as const
   const STEP_COUNT = STEP_KEYS.length
+  const MANAGE_STEP = 3
+  const FINALIZE_STEP = 4
   const stepFromQuery = semesterId.value
     ? Math.max(1, STEP_KEYS.indexOf(route.query.step as (typeof STEP_KEYS)[number]) + 1)
     : 1
@@ -236,6 +240,7 @@
       { title: 'Semester', icon: 'i-heroicons-calendar' },
       { title: 'Bid Files', icon: 'i-heroicons-arrow-up-tray' },
       { title: 'Manage Teams', icon: 'i-heroicons-squares-2x2' },
+      { title: 'Finalize', icon: 'i-heroicons-flag' },
     ].map((step, i) => ({ ...step, disabled: i + 1 > furthestStep.value }))
   )
 
@@ -286,7 +291,7 @@
   // bids are already in, Manage Teams is unlocked too, one click away.
   function selectSemester(row: SemesterRow) {
     semesterId.value = row.id
-    furthestStep.value = row.WEDNESDAY.ready || row.THURSDAY.ready ? STEP_COUNT : 2
+    furthestStep.value = row.WEDNESDAY.ready || row.THURSDAY.ready ? MANAGE_STEP : 2
     activeSection.value = 2
   }
 
@@ -342,11 +347,19 @@
   )
   const teamsHaveMembers = computed(() => teamsForDay.value.some((t) => t.memberCount > 0))
 
+  // True once any team on either day has a student on it, so Finalize has something to review.
+  const anyTeamBuilt = computed(() =>
+    projectsForSemester.value.some((p) =>
+      p.Teams.some((t) => t.semesterId === semesterId.value && t.Memberships.some((m) => !m.isMentor))
+    )
+  )
+
   // Why Next is blocked on the current step, or null when it's free to go.
   const nextBlocker = computed(() => {
     if (activeSection.value === 1 && !semesterId.value) return 'Pick a semester first.'
     if (activeSection.value === 2 && !bidCountFor('WEDNESDAY') && !bidCountFor('THURSDAY'))
       return 'Upload a bid file first.'
+    if (activeSection.value === MANAGE_STEP && !anyTeamBuilt.value) return 'Build teams first.'
     return null
   })
 
@@ -393,11 +406,8 @@
   // A student with no bid gets one project written in as their Choice 1 at import
   // (server/utils/noBid.ts), so the solver places them by major. That's a placement,
   // not a preference, so everywhere on this page they read as having no choices.
-  const NO_BID_TAG = '[No bid]'
   function isNoBid(student: StudentRead | undefined) {
-    return !!student?.Enrollments.find(
-      (e) => e.semesterId === semesterId.value
-    )?.comments.startsWith(NO_BID_TAG)
+    return !!student?.Enrollments.find((e) => e.semesterId === semesterId.value)?.noBid
   }
 
   function bidChoicesFor(student: StudentRead | undefined) {
@@ -490,9 +500,8 @@
   // ── Lock all / Unlock all 3200s ──────────────────────────────────────────────
   // Lock all locks every unlocked 3200 into the team picked in their dropdown, or
   // failing that the team they're on now; anyone with neither is skipped. Unlock
-  // all keeps every locked 3200 on their current team and only clears the lock
-  // (unlike the per-student Unlock, which removes the placement), so it's safe to
-  // undo with Lock all. Both ask first, since real semesters have real locks.
+  // all keeps every locked 3200 on their current team and only clears the lock, so
+  // it's safe to undo with Lock all. Both ask first, since real semesters have real locks.
 
   const confirm = useConfirm()
   const bulkLocking = ref(false)
@@ -585,7 +594,7 @@
     lockError.value = null
     try {
       await $fetch('/api/team-formation/lock', { method: 'POST', body: { teamId, studentId } })
-      await refreshStudentsForSemester()
+      await Promise.all([refreshProjectsForSemester(), refreshStudentsForSemester()])
     } catch (e: any) {
       lockError.value = e?.data?.message ?? e?.message ?? 'Failed to lock student.'
     } finally {
@@ -598,7 +607,7 @@
     lockError.value = null
     try {
       await $fetch('/api/team-formation/lock', { method: 'DELETE', body: { membershipId } })
-      await refreshStudentsForSemester()
+      await Promise.all([refreshProjectsForSemester(), refreshStudentsForSemester()])
     } catch (e: any) {
       lockError.value = e?.data?.message ?? e?.message ?? 'Failed to unlock student.'
     } finally {
@@ -639,6 +648,7 @@
         placements: { studentId: string; teamId: string; choiceRank: number; isReturning: boolean }[]
         noChoicesStudentIds: string[]
         usedFallbackThirdChoice: boolean
+        skillTieBreak?: SkillTieBreakInfo
       }>('/api/team-formation/suggest-locks', {
         method: 'POST',
         body: {
@@ -646,6 +656,7 @@
           day: meetingDay.value,
           maxTeamSize: config.max_team_size,
           maxUpperclassPerProject: maxUpperclassPerProject.value,
+          skillProvider: skillProvider.value,
         },
       })
       for (const key of Object.keys(suggestions)) delete suggestions[key]
@@ -655,6 +666,7 @@
       }
       noChoiceStudentIds.value = new Set(result.noChoicesStudentIds)
       usedFallbackThirdChoice.value = result.usedFallbackThirdChoice
+      lastSkillTieBreak.value = result.skillTieBreak ?? null
     } catch (e: any) {
       suggestError.value = e?.data?.message ?? e?.message ?? 'Failed to compute suggestions.'
     } finally {
@@ -668,19 +680,28 @@
     lockError.value = null
     try {
       for (const studentId of studentIds) {
-        await $fetch('/api/team-formation/lock', {
-          method: 'POST',
-          body: { teamId: suggestions[studentId]!.teamId, studentId },
-        })
+        // Staff may have changed the dropdown after the suggestion pre-filled it.
+        const teamId = lockSelections[studentId] ?? suggestions[studentId]!.teamId
+        await $fetch('/api/team-formation/lock', { method: 'POST', body: { teamId, studentId } })
         delete suggestions[studentId]
       }
-      await refreshStudentsForSemester()
     } catch (e: any) {
       lockError.value = e?.data?.message ?? e?.message ?? 'Failed to lock all suggested students.'
     } finally {
+      // Refresh even on partial failure so already-locked students show as locked.
+      await Promise.all([refreshProjectsForSemester(), refreshStudentsForSemester()])
       lockingAllSuggested.value = false
     }
   }
+
+  // Suggestions and picks belong to one semester/day. Drop them when either changes so
+  // Lock All Suggested can't lock students into the previous selection's teams.
+  watch([semesterId, meetingDay], () => {
+    for (const key of Object.keys(suggestions)) delete suggestions[key]
+    for (const key of Object.keys(lockSelections)) delete lockSelections[key]
+    noChoiceStudentIds.value = new Set()
+    usedFallbackThirdChoice.value = false
+  })
 
   // ── Team generation ──────────────────────────────────────────────────────────
 
@@ -695,6 +716,73 @@
   // Defaults to 1 (every team needs a 3200) per the solver's own default — set to 0
   // yourself if there genuinely aren't enough 3200 students to go around this semester.
   const minUpperclassPerProject = ref(1)
+
+  // Optional Gemini skill tie-break. Off unless the server has a GEMINI_API_KEY and staff switch it
+  // on under ⚙ → Skill tie-break. With it off (the default) skill fit is the local, fixed-rule TF-IDF.
+  const geminiAvailable = ref(false)
+  const geminiModelName = ref('')
+  const useGemini = ref(false)
+  // What the last Regenerate / 3200 suggestion actually did with Gemini, so a silent fall-back to the
+  // built-in score is never a surprise.
+  interface SkillTieBreakInfo {
+    provider: 'tfidf' | 'gemini'
+    model: string | null
+    contestedProjects: number
+    projectsScored: number
+    studentsScored: number
+    projectsFellBack: string[]
+    error: string | null
+  }
+  const lastSkillTieBreak = ref<SkillTieBreakInfo | null>(null)
+  const geminiTest = reactive<{ running: boolean; ok: boolean | null; message: string }>({
+    running: false,
+    ok: null,
+    message: '',
+  })
+  async function testGemini() {
+    geminiTest.running = true
+    geminiTest.ok = null
+    geminiTest.message = ''
+    try {
+      const r = await $fetch<{ ok: boolean; model: string; message: string; ms?: number }>(
+        '/api/team-formation/gemini-test',
+        { method: 'POST' }
+      )
+      geminiTest.ok = r.ok
+      geminiTest.message = r.ok ? `${r.message} (${r.model}, ${r.ms} ms)` : `${r.message} (model: ${r.model})`
+    } catch (e: any) {
+      geminiTest.ok = false
+      geminiTest.message = e?.data?.message ?? e?.message ?? 'Could not reach the server.'
+    } finally {
+      geminiTest.running = false
+    }
+  }
+  const skillTieBreakSummary = computed(() => {
+    const i = lastSkillTieBreak.value
+    if (!i || i.provider !== 'gemini' && !i.error) return null
+    if (i.contestedProjects === 0) return 'Gemini was on, but no project had more students than seats, so nothing needed scoring.'
+    if (i.projectsScored === 0) return `Gemini was on but could not score anyone, so the built-in skill score was used.${i.error ? ` ${i.error}` : ''}`
+    const base = `Gemini scored ${i.studentsScored} students across ${i.projectsScored} contested project${i.projectsScored === 1 ? '' : 's'}.`
+    return i.projectsFellBack.length
+      ? `${base} ${i.projectsFellBack.length} used the built-in score instead (${i.projectsFellBack.join(', ')}).${i.error ? ` ${i.error}` : ''}`
+      : base
+  })
+  const skillProvider = computed(() => (useGemini.value && geminiAvailable.value ? 'gemini' : 'tfidf'))
+  onMounted(async () => {
+    try {
+      const info = await $fetch<{ geminiAvailable: boolean; defaultProvider: string; model?: string }>(
+        '/api/team-formation/skill-provider'
+      )
+      geminiAvailable.value = info.geminiAvailable
+      geminiModelName.value = info.model ?? ''
+      useGemini.value = info.geminiAvailable && info.defaultProvider === 'gemini'
+    } catch {
+      // Leave it off if the server can't say.
+    }
+  })
+
+  // Tie-break report (who is competing for each project, and why the order is what it is).
+  const tieBreakOpen = ref(false)
 
   const generating = ref(false)
   const generateError = ref<string | null>(null)
@@ -736,6 +824,7 @@
         body: {
           semesterId: semesterId.value,
           day: meetingDay.value,
+          skillProvider: skillProvider.value,
           config: {
             ...config,
             max_upperclass_per_project: maxUpperclassPerProject.value,
@@ -750,6 +839,7 @@
         refreshVersions(),
       ])
       noBidResults.value = result.noBidPlacements
+      lastSkillTieBreak.value = result.skillTieBreak ?? null
       generated.value = true
     } catch (e: any) {
       generateError.value = e?.data?.message ?? e?.message ?? 'Team generation failed.'
@@ -898,6 +988,21 @@
     }
   }
 
+  // Finalize step buttons. Making the board final saves it as a version first when it isn't
+  // one yet (so it can always be undone), then reuses setFinal for the confirm + lock.
+  async function finalizeBoard() {
+    if (!boardIsSaved.value) {
+      await saveVersion()
+      if (versionError.value) return
+    }
+    const version = versionList.value?.versions.find((v) => v.matchesBoard)
+    if (version) await setFinal(version, true)
+  }
+  async function undoFinalBoard() {
+    const version = versionList.value?.versions.find((v) => v.isFinal && v.matchesBoard)
+    if (version) await setFinal(version, false)
+  }
+
   // The version history window: save the board with an optional description,
   // rename saved versions, and go back to one.
   const versionsOpen = ref(false)
@@ -1039,9 +1144,10 @@
       if (semesterId.value) {
         query.semester = semesterId.value
         query.step = STEP_KEYS[activeSection.value - 1]
-        if (activeSection.value === 3) {
+        if (activeSection.value >= MANAGE_STEP) {
           query.day = meetingDay.value.toLowerCase()
-          if (workbenchTeamIds.value.length) query.bench = workbenchTeamIds.value.join(',')
+          if (activeSection.value === MANAGE_STEP && workbenchTeamIds.value.length)
+            query.bench = workbenchTeamIds.value.join(',')
         }
       }
       const same = URL_KEYS.every((k) => query[k] === route.query[k])
@@ -1213,8 +1319,7 @@
 
   // One student's padlock on the Workbench, for anyone, 3200 or not. Generate Teams
   // leaves a locked student where they are. Both ways go through the lock route
-  // with their current team, so unlocking keeps them on it (the DELETE route would
-  // take them off). Locking the last open student locks the whole team, which then
+  // with their current team, so unlocking keeps them on it. Locking the last open student locks the whole team, which then
   // goes back to the grid like the team Lock button.
   const lockingStudentKey = ref<string | null>(null)
   async function toggleStudentLock(studentId: string, teamId: string, locked: boolean) {
@@ -1825,7 +1930,7 @@
   <!-- On phones the two rails turn into a top bar (steps) and a bottom bar (back/next). -->
   <div class="flex min-h-screen flex-col sm:flex-row">
     <nav
-      class="sticky top-0 z-30 flex shrink-0 items-center gap-3 border-b border-gray-200 bg-default px-3 py-2 sm:h-screen sm:w-24 sm:flex-col sm:gap-6 sm:border-r sm:border-b-0 sm:px-0 sm:py-4 dark:border-gray-800"
+      class="sticky top-0 z-30 flex shrink-0 items-center gap-3 print:hidden border-b border-gray-200 bg-default px-3 py-2 sm:h-screen sm:w-24 sm:flex-col sm:gap-6 sm:border-r sm:border-b-0 sm:px-0 sm:py-4 dark:border-gray-800"
       aria-label="Team formation steps"
     >
       <UButton
@@ -1885,7 +1990,11 @@
   <UContainer
     :class="[
       'min-w-0 flex-1',
-      activeSection === 3 ? 'max-w-none space-y-3 py-3' : 'max-w-4xl space-y-8 py-8',
+      activeSection === 3
+        ? 'max-w-none space-y-3 py-3'
+        : activeSection === 4
+          ? 'max-w-6xl space-y-8 py-8'
+          : 'max-w-4xl space-y-8 py-8',
     ]"
   >
     <section v-if="activeSection === 1" class="space-y-4">
@@ -2010,6 +2119,15 @@
           :aria-pressed="notTop3"
           title="Show only students who aren't on one of their top 3 picks"
           @click="toggleCardView('top3')"
+        />
+        <UButton
+          v-if="dayHasStudents"
+          label="Tie-breaks"
+          icon="i-heroicons-scale"
+          color="neutral"
+          variant="soft"
+          title="Who is competing for each project, and why the order is what it is"
+          @click="tieBreakOpen = true"
         />
         <UButton
           v-if="versionList && (dayHasStudents || versionList.versions.length)"
@@ -2151,7 +2269,15 @@
         color="success"
         variant="subtle"
         title="Teams built"
-        description="Locked teams stay as they are when you regenerate."
+        description="Locked students stay put when you regenerate. A locked team with spare seats can still receive new students."
+      />
+      <UAlert
+        v-if="generated && skillTieBreakSummary"
+        :color="lastSkillTieBreak?.projectsScored ? 'info' : 'warning'"
+        variant="subtle"
+        icon="i-heroicons-sparkles"
+        title="Skill tie-break"
+        :description="skillTieBreakSummary"
       />
 
       <!-- One line after each build; turns yellow if the builder moved anyone. -->
@@ -2332,6 +2458,51 @@
                   </div>
                 </div>
               </section>
+
+              <section class="space-y-2">
+                <h3 class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Skill tie-break
+                  <InfoTip
+                    text="When students want the same project, ties go to 3200 experience, then semesters, then how well their skills match the project's. It never moves anyone off their picks."
+                  />
+                </h3>
+                <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 text-sm dark:divide-gray-800 dark:border-gray-800">
+                  <div class="flex items-center justify-between gap-4 px-4 py-3">
+                    <span class="flex items-center gap-1.5 font-medium">
+                      Score skills with Gemini
+                      <InfoTip
+                        :text="geminiAvailable
+                          ? 'Asks Gemini to rate skill fit, only for students competing for a full project. If it fails, the built-in score is used.'
+                          : 'Off. The server has no GEMINI_API_KEY, so the built-in score is used.'"
+                      />
+                    </span>
+                    <USwitch
+                      v-model="useGemini"
+                      :disabled="!geminiAvailable"
+                      aria-label="Score skills with Gemini"
+                    />
+                  </div>
+                  <div class="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <UButton
+                      label="Test Gemini"
+                      icon="i-heroicons-bolt"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
+                      :loading="geminiTest.running"
+                      :disabled="!geminiAvailable"
+                      @click="testGemini"
+                    />
+                    <span v-if="geminiTest.ok !== null" class="text-xs" :class="geminiTest.ok ? 'text-green-600 dark:text-green-400' : 'text-red-500'">
+                      {{ geminiTest.message }}
+                    </span>
+                    <span v-else-if="geminiAvailable" class="text-xs text-gray-500">
+                      Model: {{ geminiModelName }}. Checks that your key works.
+                    </span>
+                    <span v-else class="text-xs text-gray-500">Add GEMINI_API_KEY to .env and restart to enable.</span>
+                  </div>
+                </div>
+              </section>
             </div>
           </template>
 
@@ -2486,6 +2657,15 @@
         </div>
       </template>
     </UModal>
+
+    <TieBreakModal
+      v-model:open="tieBreakOpen"
+      :semester-id="semesterId"
+      :day="meetingDay"
+      :max-team-size="config.max_team_size"
+      :day-label="meetingDay === 'WEDNESDAY' ? 'Wednesday' : 'Thursday'"
+      :skill-provider="skillProvider"
+    />
 
     <UModal
       v-model:open="versionsOpen"
@@ -3275,10 +3455,29 @@
       </div>
     </section>
 
+    <FinalizeStep
+      v-if="activeSection === FINALIZE_STEP"
+      v-model:day="meetingDay"
+      :semester-id="semesterId"
+      :semester-name="semesterName"
+      :min-team-size="config.min_team_size"
+      :max-team-size="config.max_team_size"
+      :min3200="minUpperclassPerProject"
+      :board-version="boardVersion"
+      :board-is-saved="boardIsSaved"
+      :board-is-final="boardIsFinal"
+      :busy="versionBusy"
+      :version-error="versionError"
+      @make-final="finalizeBoard"
+      @undo-final="undoFinalBoard"
+      @export-teams="exportTeams(meetingDay)"
+      @go-manage="activeSection = MANAGE_STEP"
+    />
+
   </UContainer>
 
     <nav
-      class="sticky bottom-0 z-30 flex shrink-0 flex-row-reverse items-center justify-between border-t border-gray-200 bg-default px-4 py-2 sm:top-0 sm:bottom-auto sm:h-screen sm:w-24 sm:flex-col sm:border-t-0 sm:border-l sm:px-0 sm:py-8 dark:border-gray-800"
+      class="sticky bottom-0 z-30 flex shrink-0 print:hidden flex-row-reverse items-center justify-between border-t border-gray-200 bg-default px-4 py-2 sm:top-0 sm:bottom-auto sm:h-screen sm:w-24 sm:flex-col sm:border-t-0 sm:border-l sm:px-0 sm:py-8 dark:border-gray-800"
       aria-label="Next and back"
     >
       <div class="flex flex-row-reverse items-center gap-2 px-2 text-center sm:flex-col">
