@@ -12,10 +12,10 @@
   const isDark = computed(() => colorMode.value === 'dark')
 
   const items = computed<NavigationMenuItem[]>(() => [
-    // Database is Shivani's redesign (re-themed to match). The old table view stays
-    // reachable until the new one covers everything it does.
-    { label: 'Database', icon: 'i-heroicons-circle-stack', to: '/database-redesign' },
-    { label: 'Old database', icon: 'i-heroicons-table-cells', to: '/database' },
+    // The preview is Shivani's redesign. It isn't connected to the real database yet,
+    // so /database stays the one to edit in until it is.
+    { label: 'Database', icon: 'i-heroicons-circle-stack', to: '/database' },
+    { label: 'Database (preview)', icon: 'i-heroicons-eye', to: '/database-redesign' },
     { label: 'Team Formation', icon: 'i-heroicons-user-group', to: '/team-formation' },
     { label: 'Automation', icon: 'i-heroicons-bolt', to: '/automation' },
     ...(session.value?.user.role === 'ADMIN'
