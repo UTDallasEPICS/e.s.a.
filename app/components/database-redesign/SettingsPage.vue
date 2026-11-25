@@ -1,14 +1,5 @@
 <script setup lang="ts">
-  import { ref } from 'vue'
   import type { ColorPalette, GraphDisplaySettings } from '../types'
-  import { getSemesterLabel } from '../data'
-  import {
-    recoveryItems,
-    restoreItem,
-    permanentlyDeleteItem,
-    projectAssignmentRemovals,
-  } from '../contentStore'
-
   const props = defineProps<{
     theme: 'light' | 'dark'
     palette: ColorPalette
@@ -105,23 +96,8 @@
     },
   ]
   const colorOptions = allColorOptions.filter((o) => CHART_KEYS.includes(o.key))
-  const pendingRecovery = ref<{ key: string; action: 'restore' | 'delete' } | null>(null)
-
   function updateColor(event: Event, key: keyof ColorPalette) {
     emit('updateColor', key, (event.target as HTMLInputElement).value)
-  }
-
-  function confirmRecoveryAction() {
-    if (!pendingRecovery.value) return
-    if (pendingRecovery.value.action === 'restore') restoreItem(pendingRecovery.value.key)
-    else permanentlyDeleteItem(pendingRecovery.value.key)
-    pendingRecovery.value = null
-  }
-
-  function formatDeletedAt(value: string) {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
-      new Date(value)
-    )
   }
 </script>
 
@@ -259,84 +235,6 @@
           />
         </label>
       </div>
-    </section>
-
-    <section class="stat-card recovery-section">
-      <div class="panel-heading">
-        <div>
-          <h2>Recovery</h2>
-          <p>
-            Removed students and projects stay here until they are restored or permanently deleted.
-          </p>
-        </div>
-        <span class="pin-count">{{ recoveryItems.length }} items</span>
-      </div>
-      <div v-if="recoveryItems.length" class="recovery-list">
-        <div v-for="item in recoveryItems" :key="item.key" class="recovery-row">
-          <div>
-            <span class="pinned-type">{{ item.type }}</span>
-            <div class="strong-cell">{{ item.record.name }}</div>
-            <div class="muted-cell">Removed {{ formatDeletedAt(item.deletedAt) }}</div>
-          </div>
-          <div v-if="pendingRecovery?.key === item.key" class="recovery-confirmation">
-            <span>
-              Confirm {{ pendingRecovery.action === 'restore' ? 'restore' : 'permanent deletion' }}?
-            </span>
-            <button
-              :class="pendingRecovery.action === 'restore' ? 'confirm-button' : 'danger-button'"
-              @click="confirmRecoveryAction"
-            >
-              Confirm
-            </button>
-            <button class="cancel-button" @click="pendingRecovery = null">Cancel</button>
-          </div>
-          <div v-else class="confirm-actions">
-            <button
-              class="secondary-button"
-              @click="pendingRecovery = { key: item.key, action: 'restore' }"
-            >
-              Restore
-            </button>
-            <button
-              class="remove-button"
-              @click="pendingRecovery = { key: item.key, action: 'delete' }"
-            >
-              Delete Forever
-            </button>
-          </div>
-        </div>
-      </div>
-      <div v-else class="pinned-empty">No removed records are waiting for recovery.</div>
-    </section>
-
-    <section class="stat-card recovery-section">
-      <div class="panel-heading">
-        <div>
-          <h2>Project Assignment History</h2>
-          <p>
-            Students removed from projects remain documented here without deleting their program
-            record.
-          </p>
-        </div>
-        <span class="pin-count">{{ projectAssignmentRemovals.length }} changes</span>
-      </div>
-      <div v-if="projectAssignmentRemovals.length" class="recovery-list">
-        <div
-          v-for="change in projectAssignmentRemovals.slice(0, 20)"
-          :key="change.id"
-          class="recovery-row"
-        >
-          <div>
-            <span class="pinned-type">Removed from project</span>
-            <div class="strong-cell">{{ change.studentName }} · {{ change.projectName }}</div>
-            <div class="muted-cell">
-              {{ getSemesterLabel(change.semesterId) }} · {{ formatDeletedAt(change.removedAt) }}
-            </div>
-            <div v-if="change.note" class="student-status-note">{{ change.note }}</div>
-          </div>
-        </div>
-      </div>
-      <div v-else class="pinned-empty">No project assignment changes have been recorded.</div>
     </section>
 
     <div class="settings-layout">

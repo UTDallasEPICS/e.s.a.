@@ -1,38 +1,373 @@
 <script setup lang="ts">
-  // The page owns the semester filter and the active tab, and gates both: a tab holding staged
-  // changes is asked before either moves. Switching tabs matters as much as switching semester —
-  // UTabs unmounts the inactive panel, which would take its staged work with it silently (§2.3.2).
+  import { computed, ref, watch, onMounted, nextTick } from 'vue'
+  import Dashboard from '~/components/database-redesign/Dashboard.vue'
+  import StudentsPage from '~/components/database-redesign/StudentsPage.vue'
+  import ProjectsPage from '~/components/database-redesign/ProjectsPage.vue'
+  import InsightsPage from '~/components/database-redesign/InsightsPage.vue'
+  import RecordsPage from '~/components/database-redesign/RecordsPage.vue'
+  import SettingsPage from '~/components/database-redesign/SettingsPage.vue'
+  import PartnersPage from '~/components/database-redesign/PartnersPage.vue'
+  import { latestSemesterId, loadDatabase, semesters } from '~/components/data'
+  import { errorMessage } from '~/utils/errors'
 
-  const { semesterId, request, confirmDiscard } = provideSemesterFilter()
+  import type {
+    ColorPalette,
+    GraphDisplaySettings,
+    PinnedItem,
+    ThemePalettes,
+  } from '~/components/types'
 
-  const items = [
-    { label: 'Projects', value: 'projects', slot: 'projects' as const },
-    { label: 'Students', value: 'students', slot: 'students' as const },
-    { label: 'Partners', value: 'partners', slot: 'partners' as const },
+  import '~/components/database-redesign/figma-redesign.css'
+
+  type Page =
+    | 'dashboard'
+    | 'students'
+    | 'projects'
+    | 'partners'
+    | 'insights'
+    | 'records'
+    | 'settings'
+  const route = useRoute()
+  const router = useRouter()
+  const PAGES: Page[] = [
+    'dashboard',
+    'students',
+    'projects',
+    'partners',
+    'insights',
+    'records',
+    'settings',
   ]
+  const page = ref<Page>(
+    PAGES.includes(route.query.section as Page) ? (route.query.section as Page) : 'dashboard'
+  )
+  watch(page, (section) => {
+    router.replace({
+      query: { ...route.query, section: section === 'dashboard' ? undefined : section },
+    })
+  })
+  // Light/dark follows the app's colour mode (the sidebar's Dark mode button).
+  const colorMode = useColorMode()
+  const theme = computed<'light' | 'dark'>({
+    get: () => (colorMode.value === 'dark' ? 'dark' : 'light'),
+    set: (value) => {
+      colorMode.preference = value
+    },
+  })
 
-  const activeTab = ref('projects')
+  const defaultPalettes: ThemePalettes = {
+    light: {
+      background: '#f2f0eb',
+      card: '#ffffff',
+      foreground: '#1a1200',
+      primary: '#1a3a1a',
+      secondary: '#e8ede4',
+      mutedForeground: '#5a6b52',
+      accent: '#c45c1a',
+      border: '#cdd8c5',
+      navigationBackground: '#122612',
+      navigationText: '#ffffff',
+      navigationActive: '#c45c1a',
+      chartText: '#6b7280',
+      chartGrid: '#e5e7eb',
+      classChart: '#0f766e',
+      majorChart: '#16a34a',
+      genderChart: '#2563eb',
+      genderChartSecondary: '#db2777',
+      raceChart: '#6366f1',
+    },
+    dark: {
+      background: '#0f1710',
+      card: '#18251a',
+      foreground: '#edf4e9',
+      primary: '#9fc49b',
+      secondary: '#223225',
+      mutedForeground: '#a9bca4',
+      accent: '#e47a35',
+      border: '#344a36',
+      navigationBackground: '#09150b',
+      navigationText: '#edf4e9',
+      navigationActive: '#e47a35',
+      chartText: '#9ca3af',
+      chartGrid: '#374151',
+      classChart: '#5eead4',
+      majorChart: '#4ade80',
+      genderChart: '#93c5fd',
+      genderChartSecondary: '#f9a8d4',
+      raceChart: '#a5b4fc',
+    },
+  }
+  let savedPalettes: Partial<ThemePalettes> = {}
+  const colorPalettes = ref<ThemePalettes>({
+    light: { ...defaultPalettes.light },
+    dark: { ...defaultPalettes.dark },
+  })
+  const defaultGraphDisplay: GraphDisplaySettings = {
+    fontFamily: 'Inter',
+    fontSize: 13,
+    valueFontSize: 13,
+    barThickness: 8,
+    classChartHeight: 260,
+    genderChartHeight: 270,
+  }
+  let savedGraphDisplay: Partial<GraphDisplaySettings> = {}
+  const graphDisplay = ref<GraphDisplaySettings>({ ...defaultGraphDisplay, ...savedGraphDisplay })
+  const selectedProjectId = ref<string | null>(null)
+  const selectedProjectSemester = ref<string | null>(null)
+  const selectedStudentId = ref<string | null>(null)
+  const selectedInsightId = ref<string | null>(null)
+  const pinnedItems = ref<PinnedItem[]>([])
 
-  async function setTab(next: any) {
-    const value = String(next)
-    if (value === activeTab.value) return
-    if (await confirmDiscard('Switching tabs will discard everything you have staged here.')) {
-      activeTab.value = value
+  watch(
+    pinnedItems,
+    (items) => {
+      if (import.meta.client) {
+        localStorage.setItem('epics-pinned-items', JSON.stringify(items))
+      }
+    },
+    { deep: true }
+  )
+
+  watch(
+    graphDisplay,
+    (value) => {
+      if (import.meta.client) {
+        localStorage.setItem('epics-graph-display', JSON.stringify(value))
+      }
+    },
+    { deep: true }
+  )
+
+  watch(
+    [theme, colorPalettes],
+    ([activeTheme, palettes]) => {
+      if (!import.meta.client) return
+
+      const palette = palettes[activeTheme]
+      const root = document.documentElement.style
+      root.setProperty('--chart-text', palette.chartText)
+      root.setProperty('--chart-grid', palette.chartGrid)
+      root.setProperty('--class-chart', palette.classChart)
+      root.setProperty('--major-chart', palette.majorChart)
+      root.setProperty('--gender-chart', palette.genderChart)
+      root.setProperty('--gender-chart-secondary', palette.genderChartSecondary)
+      root.setProperty('--race-chart', palette.raceChart)
+      localStorage.setItem('epics-color-palettes', JSON.stringify(palettes))
+    },
+    { deep: true }
+  )
+
+  function updateColor(key: keyof ColorPalette, value: string) {
+    colorPalettes.value[theme.value][key] = value
+  }
+
+  function resetCurrentPalette() {
+    colorPalettes.value[theme.value] = { ...defaultPalettes[theme.value] }
+  }
+
+  function updateGraphSetting<K extends keyof GraphDisplaySettings>(
+    key: K,
+    value: GraphDisplaySettings[K]
+  ) {
+    graphDisplay.value[key] = value
+  }
+
+  function resetGraphDisplay() {
+    graphDisplay.value = { ...defaultGraphDisplay }
+  }
+
+  function togglePin(item: PinnedItem) {
+    const index = pinnedItems.value.findIndex((pin) => pin.key === item.key)
+    if (index >= 0) pinnedItems.value.splice(index, 1)
+    else pinnedItems.value.push(item)
+  }
+
+  const recordsPage = ref<InstanceType<typeof RecordsPage> | null>(null)
+  const recordsTab = ref('projects')
+
+  // The read-only tabs show a copy of the database, loaded in the browser when the page
+  // opens and again after the All records tab, where anything may have changed.
+  const loaded = ref(false)
+  const loadError = ref('')
+  const latestSemesterRecordId = computed(
+    () => semesters.find((semester) => semester.id === latestSemesterId.value)?.recordId
+  )
+  async function load() {
+    loadError.value = ''
+    try {
+      await loadDatabase()
+      loaded.value = true
+    } catch (e) {
+      loaded.value = false
+      loadError.value = errorMessage(e)
     }
   }
+
+  async function goToPage(nextPage: string) {
+    if (!(await leaveRecords(nextPage))) return
+    if (nextPage === 'projects') {
+      selectedProjectId.value = null
+      selectedProjectSemester.value = null
+    }
+    if (nextPage === 'students') selectedStudentId.value = null
+    if (nextPage === 'insights') selectedInsightId.value = null
+    page.value = nextPage as Page
+  }
+
+  async function leaveRecords(nextPage: string) {
+    if (page.value !== 'records' || nextPage === 'records') return true
+    const ok = await recordsPage.value?.confirmDiscard(
+      'Leaving All records will discard everything you have staged here.'
+    )
+    if (ok === false) return false
+    loaded.value = false
+    load()
+    return true
+  }
+
+  function openRecords(tab: string) {
+    recordsTab.value = tab
+    page.value = 'records'
+  }
+
+  function openProject(projectId: string, semesterId?: string) {
+    selectedProjectId.value = projectId
+    selectedProjectSemester.value = semesterId ?? null
+    page.value = 'projects'
+  }
+
+  function openStudent(studentId: string) {
+    selectedStudentId.value = studentId
+    page.value = 'students'
+  }
+
+  function openInsight(insightId: string) {
+    selectedInsightId.value = insightId
+    page.value = 'insights'
+  }
+
+  const NAV: { value: Page; label: string; icon: string }[] = [
+    { value: 'dashboard', label: 'Dashboard', icon: 'i-heroicons-squares-2x2' },
+    { value: 'students', label: 'Students', icon: 'i-heroicons-academic-cap' },
+    { value: 'projects', label: 'Projects', icon: 'i-heroicons-folder' },
+    { value: 'partners', label: 'Partners', icon: 'i-heroicons-building-office-2' },
+    { value: 'insights', label: 'Insights', icon: 'i-heroicons-chart-bar' },
+    { value: 'records', label: 'All records', icon: 'i-heroicons-table-cells' },
+    { value: 'settings', label: 'Settings', icon: 'i-heroicons-cog-6-tooth' },
+  ]
+  // Clicking the tab you're already on still resets it (back to the list).
+  const tab = computed({
+    get: () => page.value,
+    set: (value) => goToPage(value as string),
+  })
+  onMounted(() => {
+    load()
+    colorPalettes.value = {
+      light: { ...defaultPalettes.light },
+      dark: { ...defaultPalettes.dark },
+    }
+
+    try {
+      const savedGraphs = JSON.parse(
+        localStorage.getItem('epics-graph-display') ?? '{}'
+      ) as Partial<GraphDisplaySettings>
+
+      graphDisplay.value = { ...defaultGraphDisplay, ...savedGraphs }
+    } catch {
+      graphDisplay.value = { ...defaultGraphDisplay }
+    }
+
+    try {
+      pinnedItems.value = (
+        JSON.parse(localStorage.getItem('epics-pinned-items') ?? '[]') as PinnedItem[]
+      ).filter((item) => item.type === 'project' || item.type === 'insight')
+    } catch {
+      pinnedItems.value = []
+    }
+  })
 </script>
 
 <template>
-  <UContainer class="space-y-6 py-8">
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-bold">Database</h1>
-      <SemesterFilter :model-value="semesterId" @update:model-value="request" />
-    </div>
+  <div class="db-redesign min-h-screen">
+    <header
+      class="border-default bg-default/90 sticky top-0 z-30 flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-2 backdrop-blur sm:px-6"
+    >
+      <h1 class="text-highlighted text-base font-semibold">Database</h1>
+      <div class="max-w-full overflow-x-auto">
+        <UTabs v-model="tab" :items="NAV" :content="false" variant="link" size="sm" />
+      </div>
+    </header>
 
-    <UTabs :items="items" :model-value="activeTab" class="w-full" @update:model-value="setTab">
-      <template #projects><ProjectsTab /></template>
-      <template #students><StudentsTab /></template>
-      <template #partners><PartnersTab /></template>
-    </UTabs>
-  </UContainer>
+    <main class="main-content">
+      <RecordsPage
+        v-if="page === 'records' && (loaded || loadError)"
+        ref="recordsPage"
+        :initial-tab="recordsTab"
+        :initial-semester-id="latestSemesterRecordId"
+      />
+      <div v-else-if="loadError" class="p-8">
+        <UAlert
+          color="error"
+          variant="subtle"
+          title="Couldn't load the database"
+          :description="loadError"
+          :actions="[{ label: 'Try again', onClick: () => load() }]"
+        />
+      </div>
+      <div v-else-if="!loaded" class="text-muted flex items-center gap-2 p-8 text-sm">
+        <UIcon name="i-heroicons-arrow-path" class="size-4 animate-spin" /> Loading records
+      </div>
+      <Dashboard
+        v-else-if="page === 'dashboard'"
+        @navigate="goToPage"
+        @open-project="openProject"
+        @open-student="openStudent"
+        @open-insight="openInsight"
+        :pinned-items="pinnedItems"
+        @toggle-pin="togglePin"
+      />
+      <StudentsPage
+        v-else-if="page === 'students'"
+        :initial-student-id="selectedStudentId"
+        @open-project="openProject"
+        @edit-records="openRecords('students')"
+      />
+      <ProjectsPage
+        v-else-if="page === 'projects'"
+        :initial-project-id="selectedProjectId"
+        :initial-semester-id="selectedProjectSemester"
+        :pinned-items="pinnedItems"
+        @open-student="openStudent"
+        @toggle-pin="togglePin"
+        @edit-records="openRecords('projects')"
+      />
+      <InsightsPage
+        v-else-if="page === 'insights'"
+        :pinned-items="pinnedItems"
+        :initial-insight-id="selectedInsightId"
+        :theme="theme"
+        :palette="colorPalettes[theme]"
+        :graph-display="graphDisplay"
+        @update-color="updateColor"
+        @update-graph-setting="updateGraphSetting"
+        @toggle-pin="togglePin"
+      />
+      <PartnersPage
+        v-else-if="page === 'partners'"
+        @open-project="openProject"
+        @edit-records="openRecords('partners')"
+      />
+      <SettingsPage
+        v-else-if="page === 'settings'"
+        :theme="theme"
+        :palette="colorPalettes[theme]"
+        :graph-display="graphDisplay"
+        @set-theme="theme = $event"
+        @update-color="updateColor"
+        @update-graph-setting="updateGraphSetting"
+        @reset-graphs="resetGraphDisplay"
+        @reset="resetCurrentPalette"
+      />
+    </main>
+  </div>
 </template>

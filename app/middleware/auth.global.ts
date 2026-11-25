@@ -1,8 +1,9 @@
 import { authClient } from '../utils/auth-client'
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  if (import.meta.dev && to.path === '/database-redesign') {
-    return
+  // The redesign is the Database page now; keep old links working.
+  if (to.path === '/database-redesign') {
+    return navigateTo({ path: '/database', query: to.query }, { replace: true })
   }
   const { data: session } = await authClient.useSession(useFetch)
 

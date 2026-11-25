@@ -11,7 +11,15 @@
     Legend,
     Title,
   } from 'chart.js'
-  import { students, semesters, choices, officialDemographics, getClassStanding } from '../data'
+  import {
+    students,
+    semesters,
+    choices,
+    teams,
+    officialDemographics,
+    getClassStanding,
+    latestSemesterId,
+  } from '../data'
   import type { ColorPalette, GraphDisplaySettings, PinnedItem } from '../types'
 
   ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend, Title)
@@ -105,9 +113,9 @@
     ]
   }>()
   const timeframeMode = ref<'all' | 'single' | 'range'>('all')
-  const semFilter = ref('SP26')
-  const rangeStart = ref('FA24')
-  const rangeEnd = ref('SP26')
+  const semFilter = ref(latestSemesterId.value)
+  const rangeStart = ref(semesters[0]?.id ?? '')
+  const rangeEnd = ref(latestSemesterId.value)
   const demographicCourse = ref('all')
   const demographicPeriod = ref('All Recorded Semesters')
   const exporting = ref(false)
@@ -148,10 +156,8 @@
   })
 
   const filteredStudents = computed(() =>
-    students.filter(
-      (student) =>
-        student.participationStatus !== 'Exited Program' &&
-        student.semesters.some((semesterId) => selectedSemesterIds.value.includes(semesterId))
+    students.filter((student) =>
+      student.semesters.some((semesterId) => selectedSemesterIds.value.includes(semesterId))
     )
   )
 
@@ -240,18 +246,20 @@
     Object.values(officialEthnicity.value).reduce((sum, count) => sum + count, 0)
   )
 
-  const filteredChoices = computed(() =>
-    choices.filter((choice) => selectedSemesterIds.value.includes(choice.semesterId))
+  // Of the students placed on a team, how many got the project they ranked first.
+  const placements = computed(() =>
+    teams
+      .filter((team) => selectedSemesterIds.value.includes(team.semesterId))
+      .flatMap((team) => team.studentIds.map((studentId) => ({ ...team, studentId })))
   )
-  const firstChoicePct = computed(() =>
-    filteredChoices.value.length
-      ? Math.round(
-          (filteredChoices.value.filter((choice) => choice.rank === 1).length /
-            filteredChoices.value.length) *
-            100
-        )
-      : 0
-  )
+  const firstChoicePct = computed(() => {
+    if (!placements.value.length) return 0
+    const key = (x: { studentId: string; projectId: string; semesterId: string }) =>
+      `${x.studentId}:${x.projectId}:${x.semesterId}`
+    const firstChoices = new Set(choices.filter((choice) => choice.rank === 1).map(key))
+    const got = placements.value.filter((p) => firstChoices.has(key(p))).length
+    return Math.round((got / placements.value.length) * 100)
+  })
   const avgSemesters = computed(() =>
     filteredStudents.value.length
       ? (

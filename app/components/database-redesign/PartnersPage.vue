@@ -12,21 +12,21 @@
       prs.flatMap((pr) => students.filter((s) => s.projects.includes(pr.id)).map((s) => s.id))
     ).size
   }
+
+  const emit = defineEmits<{ openProject: [projectId: string]; editRecords: [] }>()
 </script>
 
 <template>
   <div style="padding: 28px 32px">
-    <h1
-      class="font-display"
-      style="
-        font-size: 20px;
-        font-weight: 700;
-        color: var(--ui-text-highlighted);
-        margin-bottom: 18px;
-      "
-    >
-      Project Partners
-    </h1>
+    <div class="section-title-row">
+      <h1
+        class="font-display"
+        style="font-size: 20px; font-weight: 700; color: var(--ui-text-highlighted)"
+      >
+        Project Partners
+      </h1>
+      <button class="primary-button" @click="emit('editRecords')">Add or edit partners</button>
+    </div>
     <div
       style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px"
     >
@@ -51,7 +51,7 @@
               {{ partner.name }}
             </div>
             <div style="font-size: 12.5px; color: var(--ui-text-muted)">
-              Primary Contact: {{ partner.contact }}
+              Primary Contact: {{ partner.contact || 'Not provided' }}
             </div>
           </div>
           <span
@@ -90,7 +90,7 @@
               margin-bottom: 6px;
             "
           >
-            <span style="font-size: 12.5px; font-weight: 500">{{ pr.name }}</span>
+            <button class="record-link" @click="emit('openProject', pr.id)">{{ pr.name }}</button>
             <StatusBadge :status="pr.status" />
           </div>
         </div>

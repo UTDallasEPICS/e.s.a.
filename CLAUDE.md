@@ -70,8 +70,10 @@ duplicating `discordBotService` — be aware both paths exist before changing bo
 (Partner/Project/Student) get full `DataTable.vue` treatment: pagination, sort, filter, row-select, and staged
 add/edit/delete via `useStagedChanges.ts` and a shared Confirm/save envelope (`useStagedSave.ts`). Minor records
 (Team, Contact, Choice, Enrollment, Membership) have no list endpoints — always nested inside a major record's
-response, edited via `useRecordModals()` modals or row-expansion, never fetched standalone. `database.vue` gates
-tab/semester switching through `confirmDiscard` so a `UTabs` panel unmount never silently destroys staged changes.
+response, edited via `useRecordModals()` modals or row-expansion, never fetched standalone. These tables are the Database page's
+All records tab (`database-redesign/RecordsPage.vue`), which gates tab/semester switching through `confirmDiscard` so a
+`UTabs` panel unmount never silently destroys staged changes. The other tabs (Dashboard, Students, Projects, Partners,
+Insights) show a copy of the database that `loadDatabase()` in `app/components/data.ts` loads in the browser.
 See `app/composables/` and `app/utils/` for shared building blocks before adding a new one.
 
 ## Docs

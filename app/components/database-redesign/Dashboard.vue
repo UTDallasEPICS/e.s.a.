@@ -5,11 +5,13 @@
     projects,
     semesters,
     teams,
-    officialProjectRosters,
+    getMentorNames,
     getPartnerById,
     getSemesterLabel,
     getClassStanding,
+    latestSemesterId,
   } from '../data'
+  import type { Course } from '../data'
   import StatusBadge from './StatusBadge.vue'
   import SankeyChart from './SankeyChart.vue'
   import type { PinnedItem } from '../types'
@@ -99,7 +101,7 @@
     openInsight: [insightId: string]
     togglePin: [item: PinnedItem]
   }>()
-  const selectedSemester = useState<string>('epics-selected-semester', () => 'FA26')
+  const selectedSemester = useState<string>('epics-selected-semester', () => latestSemesterId.value)
 
   const searchQuery = ref('')
   const aiMode = ref(false)
@@ -672,18 +674,7 @@
         : (project.semesters[project.semesters.length - 1] ?? '')
   }
 
-  const popupTeamSkills = computed(() => {
-    const project = selectedDashboardProject.value
-    if (!project || !popupSemester.value) return []
-
-    const savedSkills = project.semesterDetails?.find(
-      (detail) => detail.semesterId === popupSemester.value
-    )?.teamSkills
-
-    if (savedSkills?.length) return savedSkills
-
-    return Array.from(new Set(popupStudents.value.flatMap((student) => student.skills))).slice(0, 8)
-  })
+  const popupTeamSkills = computed(() => selectedDashboardProject.value?.skills ?? [])
 
   const popupStudents = computed(() => {
     if (!selectedDashboardProject.value || !popupSemester.value) {
@@ -719,37 +710,14 @@
 
   const semesterStudents = computed(() =>
     selectedSemester.value === 'all'
-      ? students.filter((student) => student.participationStatus !== 'Exited Program')
-      : students.filter(
-          (student) =>
-            student.participationStatus !== 'Exited Program' &&
-            student.semesters.includes(selectedSemester.value)
-        )
+      ? students.filter((student) => student.semesters.length > 0)
+      : students.filter((student) => student.semesters.includes(selectedSemester.value))
   )
   const semesterProjects = computed(() =>
     projects.filter(
       (project) =>
         selectedSemester.value === 'all' || project.semesters.includes(selectedSemester.value)
     )
-  )
-  const returningStudents = computed(() =>
-    semesterStudents.value.filter((student) =>
-      selectedSemester.value === 'all'
-        ? student.semesters.length > 1
-        : student.semesters.indexOf(selectedSemester.value) > 0
-    )
-  )
-  const firstTimeStudents = computed(() =>
-    selectedSemester.value === 'all'
-      ? semesterStudents.value.filter((student) => student.semesters.length === 1).length
-      : semesterStudents.value.length - returningStudents.value.length
-  )
-  const returningPct = computed(() =>
-    selectedSemester.value === 'SP26'
-      ? Math.round((38 / officialSpringRoster.value.length) * 100)
-      : semesterStudents.value.length
-        ? Math.round((returningStudents.value.length / semesterStudents.value.length) * 100)
-        : 0
   )
   const selectedSemesterLabel = computed(() =>
     selectedSemester.value === 'all' ? 'All semesters' : getSemesterLabel(selectedSemester.value)
@@ -771,32 +739,9 @@
     project: Project,
     semesterId: string
   ): Project['status'] {
-    // A recorded semester-specific special status takes priority.
-    const savedStatus = project.semesterDetails?.find(
-      (detail) => detail.semesterId === semesterId
-    )?.status
-
-    if (savedStatus === 'Paused' || savedStatus === 'Completed' || savedStatus === 'Dropped') {
-      return savedStatus
-    }
-
-    const orderedSemesters = [...project.semesters].sort(
-      (a, b) => semesterOrder(a) - semesterOrder(b)
-    )
-    const firstSemester = orderedSemesters[0]
-    const lastSemester = orderedSemesters[orderedSemesters.length - 1]
-
-    // Legacy overall special statuses apply only to the final semester.
-    if (
-      semesterId === lastSemester &&
-      (project.status === 'Paused' ||
-        project.status === 'Completed' ||
-        project.status === 'Dropped')
-    ) {
-      return project.status
-    }
-
-    return semesterId === firstSemester ? 'New' : 'In Progress'
+    // One status per project in the database, which is its latest semester's.
+    if (semesterId === latestProjectSemester(project)) return project.status
+    return semesterId === project.semesters[0] ? 'New' : 'In Progress'
   }
 
   function getDashboardProjectStatus(project: Project): Project['status'] {
@@ -806,29 +751,7 @@
     return getDashboardProjectStatusForSemester(project, semesterId)
   }
 
-  const officialSpringRoster = computed(() =>
-    Array.from(
-      new Map(
-        Object.values(officialProjectRosters)
-          .flat()
-          .map((student) => [student.name, student])
-      ).values()
-    )
-  )
-  const displayedStudents = computed(() =>
-    selectedSemester.value === 'SP26'
-      ? officialSpringRoster.value.map((student) => ({
-          ...student,
-          id: student.name,
-          recordId: null as string | null,
-        }))
-      : semesterStudents.value.map((student) => ({ ...student, recordId: student.id }))
-  )
-  const enrollmentCount = computed(() =>
-    selectedSemester.value === 'SP26'
-      ? officialSpringRoster.value.length
-      : semesterStudents.value.length
-  )
+  const enrollmentCount = computed(() => semesterStudents.value.length)
 
   const newProjectsCount = computed(() => {
     if (selectedSemester.value === 'all') {
@@ -861,10 +784,7 @@
     {
       label: 'Enrolled Students',
       value: enrollmentCount.value,
-      sub:
-        selectedSemester.value === 'SP26'
-          ? '5 course values not listed'
-          : selectedSemesterLabel.value,
+      sub: selectedSemesterLabel.value,
       tone: 'accent',
     },
     {
@@ -878,17 +798,18 @@
     },
   ])
 
+  // The course they took that semester (their latest one under All Semesters).
+  function courseCount(course: Course) {
+    return semesterStudents.value.filter(
+      (student) =>
+        (selectedSemester.value === 'all'
+          ? student.courseEnrollment
+          : student.courseBySemester[selectedSemester.value]) === course
+    ).length
+  }
   const courseStats = computed(() => [
-    {
-      label: 'EPCS 2200',
-      value: selectedSemester.value === 'SP26' ? 108 : firstTimeStudents.value,
-      tone: 'gold',
-    },
-    {
-      label: selectedSemester.value === 'SP26' ? 'EPCS 3200' : 'EPCS 3300',
-      value: selectedSemester.value === 'SP26' ? 38 : returningStudents.value.length,
-      tone: 'teal',
-    },
+    { label: 'EPCS 2200', value: courseCount('EPCS 2200'), tone: 'gold' },
+    { label: 'EPCS 3200', value: courseCount('EPCS 3200'), tone: 'teal' },
   ])
 
   function isPinned(key: string) {
@@ -896,7 +817,7 @@
   }
 
   function openPinned(item: PinnedItem) {
-    if (item.type === 'project') emit('openProject', item.id, 'SP26')
+    if (item.type === 'project') emit('openProject', item.id, '')
     else emit('openInsight', item.id)
   }
 </script>
@@ -1562,8 +1483,7 @@
           </template>
 
           <template v-else>
-            Source: ESA Prisma enrollment database. Small groups are suppressed. Results may differ
-            from the sample data shown elsewhere in the dashboard.
+            Source: ESA Prisma enrollment database. Small groups are suppressed.
           </template>
         </p>
       </template>
@@ -1640,9 +1560,6 @@
             <tr v-for="project in filteredProjects.slice(0, 8)" :key="project.id">
               <td>
                 <button class="record-link" @click="openDashboardProject(project)">
-                  <span v-if="project.projectNumber" class="mono"
-                    >#{{ project.projectNumber }}</span
-                  >
                   {{ project.name }}
                 </button>
               </td>
@@ -1758,15 +1675,6 @@
           </h3>
 
           <div
-            v-for="student in officialProjectRosters[selectedDashboardProject.id] ?? []"
-            :key="`official-${student.name}`"
-            style="padding: 10px 0; border-bottom: 1px solid var(--ui-border)"
-          >
-            <div style="font-weight: 600">{{ student.name }}</div>
-            <div style="font-size: 13px; color: var(--ui-text-muted)">{{ student.major }}</div>
-          </div>
-
-          <div
             v-for="student in popupStudents"
             :key="student.id"
             style="padding: 10px 0; border-bottom: 1px solid var(--ui-border)"
@@ -1775,26 +1683,8 @@
             <div style="font-size: 13px; color: var(--ui-text-muted)">{{ student.major }}</div>
           </div>
 
-          <p
-            v-if="
-              popupStudents.length === 0 &&
-              !officialProjectRosters[selectedDashboardProject.id]?.length
-            "
-            style="color: var(--ui-text-muted)"
-          >
+          <p v-if="popupStudents.length === 0" style="color: var(--ui-text-muted)">
             No student assignments recorded for this semester.
-          </p>
-        </div>
-
-        <div style="margin-top: 24px">
-          <h3 style="font-weight: 700; margin-bottom: 8px">Status Notes</h3>
-
-          <p style="color: var(--ui-text-muted)">
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.statusNote || 'No status notes recorded.'
-            }}
           </p>
         </div>
 
@@ -1802,56 +1692,26 @@
           <h3 style="font-weight: 700; margin-bottom: 8px">Community Partner Contact</h3>
 
           <div style="font-weight: 600">
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.contactName ||
-              getPartnerById(selectedDashboardProject.partnerId)?.contact ||
-              'Not provided'
-            }}
+            {{ getPartnerById(selectedDashboardProject.partnerId)?.contact || 'Not provided' }}
           </div>
-
           <div style="font-size: 13px; color: var(--ui-text-muted); margin-top: 4px">
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.contactEmail ||
-              getPartnerById(selectedDashboardProject.partnerId)?.email ||
-              ''
-            }}
+            {{ getPartnerById(selectedDashboardProject.partnerId)?.email }}
           </div>
-
           <div style="font-size: 13px; color: var(--ui-text-muted); margin-top: 4px">
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.contactPhone ||
-              getPartnerById(selectedDashboardProject.partnerId)?.phone ||
-              ''
-            }}
+            {{ getPartnerById(selectedDashboardProject.partnerId)?.phone }}
           </div>
-
-          <p style="font-size: 12px; color: var(--ui-text-muted); margin-top: 6px">
-            Contact for {{ getSemesterLabel(popupSemester) }}
-          </p>
         </div>
 
         <div style="margin-top: 24px">
           <h3 style="font-weight: 700; margin-bottom: 8px">Project Mentor</h3>
 
           <p>
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.mentorName ||
-              selectedDashboardProject.mentorName ||
-              'Not assigned'
-            }}
+            {{ getMentorNames(selectedDashboardProject.id, popupSemester) || 'Not assigned' }}
           </p>
         </div>
 
         <div style="margin-top: 24px">
-          <h3 style="font-weight: 700; margin-bottom: 12px">Team Skills</h3>
+          <h3 style="font-weight: 700; margin-bottom: 12px">Skills Needed</h3>
 
           <div style="display: flex; gap: 8px; flex-wrap: wrap">
             <span
@@ -1870,7 +1730,7 @@
           </div>
 
           <p v-if="popupTeamSkills.length === 0" style="color: var(--ui-text-muted)">
-            No skills added for this semester.
+            No skills added yet.
           </p>
         </div>
       </div>

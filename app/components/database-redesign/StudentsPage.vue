@@ -8,14 +8,16 @@
     getSemesterLabel,
     getClassStanding,
     getStudentCourse,
+    latestSemesterId,
   } from '../data'
-  import type { Student } from '../data'
-  import { addStudent, removeStudent, updateStudent } from '../contentStore'
+  import type { Course, Student } from '../data'
+  import { saveStudent } from '../contentStore'
+  import { errorMessage } from '~/utils/errors'
 
   const semesterMode = ref<'all' | 'single' | 'range'>('all')
-  const semester = ref('SP26')
-  const semesterRangeStart = ref('FA24')
-  const semesterRangeEnd = ref('SP26')
+  const semester = ref(latestSemesterId.value)
+  const semesterRangeStart = ref(semesters[0]?.id ?? '')
+  const semesterRangeEnd = ref(latestSemesterId.value)
   const major = ref('all')
   const year = ref('all')
   const courseFilter = ref('all')
@@ -23,46 +25,27 @@
   const expanded = ref<string | null>(null)
   const editingStudentId = ref<string | null>(null)
   const editStudentForm = ref({
-    name: '',
+    firstName: '',
+    lastName: '',
     email: '',
     major: '',
     year: '',
     gender: '',
-    raceEthnicity: '',
-    courseEnrollment: 'EPCS 2200' as 'EPCS 2200' | 'EPCS 3200',
+    course: undefined as Course | undefined,
   })
+  const saving = ref(false)
+  const toast = useToast()
   const currentPage = ref(1)
   const studentsPerPage = 10
-  const showAddForm = ref(false)
-  const selectedStudents = ref<string[]>([])
-  const confirmingRemoval = ref(false)
-  const pendingRowRemoval = ref<string | null>(null)
-  const studentBulkAction = ref<'Assigned' | 'Unassigned' | 'Exited Program' | 'Remove'>(
-    'Unassigned'
-  )
-  const statusNote = ref('')
-  const blankStudent = () => ({
-    name: '',
-    email: '',
-    major: '',
-    year: 'Freshman',
-    gender: 'F',
-    courseEnrollment: 'EPCS 2200' as 'EPCS 2200' | 'EPCS 3200',
-  })
-  const newStudents = ref([blankStudent()])
   const props = defineProps<{ initialStudentId?: string | null }>()
-  const emit = defineEmits<{ openProject: [projectId: string] }>()
+  const emit = defineEmits<{ openProject: [projectId: string]; editRecords: [] }>()
 
-  watch(
-    () => props.initialStudentId,
-    (studentId) => {
-      if (studentId) expanded.value = studentId
-    },
-    { immediate: true }
+  const majors = computed(() =>
+    Array.from(new Set(students.map((s) => s.major).filter(Boolean))).sort()
   )
-
-  const majors = Array.from(new Set(students.map((s) => s.major))).sort()
-  const years = Array.from(new Set(students.map((s) => s.year))).sort()
+  const years = computed(() =>
+    Array.from(new Set(students.map((s) => s.year).filter(Boolean))).sort()
+  )
   const selectedSemesterIds = computed(() => {
     if (semesterMode.value === 'all') return semesters.map((item) => item.id)
     if (semesterMode.value === 'single') return [semester.value]
@@ -109,9 +92,25 @@
     return tableStudents.value.slice(start, start + studentsPerPage)
   })
 
-  watch(tableStudents, () => {
+  watch(search, () => {
     currentPage.value = 1
   })
+  watch(totalPages, (pages) => {
+    if (currentPage.value > pages) currentPage.value = pages
+  })
+
+  // Opened from a project's roster: turn to the page that student is on.
+  watch(
+    () => props.initialStudentId,
+    (studentId) => {
+      const index = students.findIndex((s) => s.id === studentId)
+      if (!studentId || index < 0) return
+      search.value = ''
+      expanded.value = studentId
+      nextTick(() => (currentPage.value = Math.floor(index / studentsPerPage) + 1))
+    },
+    { immediate: true }
+  )
 
   function toggleExpand(id: string) {
     if (expanded.value === id) {
@@ -133,49 +132,46 @@
     editingStudentId.value = student.id
 
     editStudentForm.value = {
-      name: student.name,
+      firstName: student.firstName,
+      lastName: student.lastName,
       email: student.email,
       major: student.major,
       year: student.year,
       gender: student.gender,
-      raceEthnicity: student.raceEthnicity,
-      courseEnrollment: getStudentCourse(student),
+      course: student.courseEnrollment,
     }
 
     expanded.value = student.id
   }
 
-  function saveStudentEdits() {
-    if (!editingStudentId.value) return
-
+  async function saveStudentEdits(student: Student) {
     const form = editStudentForm.value
-
-    if (!form.name.trim() || !form.email.trim() || !form.major.trim()) {
-      alert('Please fill in the student name, email, and major.')
+    const edit = {
+      ...form,
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim(),
+      email: form.email.trim(),
+      major: form.major.trim(),
+    }
+    if (!edit.firstName || !edit.lastName || (student.enrollmentId && !edit.major)) {
+      toast.add({ title: 'Fill in the first name, last name and major.', color: 'warning' })
       return
     }
 
-    updateStudent(editingStudentId.value, {
-      name: form.name.trim(),
-      email: form.email.trim(),
-      major: form.major.trim(),
-      year: form.year,
-      class: form.year,
-      gender: form.gender,
-      raceEthnicity: form.raceEthnicity,
-      courseEnrollment: form.courseEnrollment,
-    })
-
-    editingStudentId.value = null
+    saving.value = true
+    try {
+      await saveStudent(student, edit)
+      editingStudentId.value = null
+      toast.add({ title: `Saved ${edit.firstName} ${edit.lastName}`, color: 'success' })
+    } catch (e) {
+      toast.add({ title: "Couldn't save", description: errorMessage(e), color: 'error' })
+    } finally {
+      saving.value = false
+    }
   }
 
   function cancelStudentEdits() {
     editingStudentId.value = null
-  }
-
-  function askRemoveSelected() {
-    studentBulkAction.value = 'Remove'
-    confirmingRemoval.value = true
   }
 
   function getProject(id: string) {
@@ -187,93 +183,6 @@
       .filter((team) => team.semesterId === semesterId && team.studentIds.includes(studentId))
       .map((team) => getProject(team.projectId))
       .filter((project): project is NonNullable<typeof project> => Boolean(project))
-  }
-
-  function confirmAddStudent() {
-    const standingToYear: Record<string, string> = {
-      Freshman: '1st Year',
-      Sophomore: '2nd Year',
-      Junior: '3rd Year',
-      Senior: '4th Year',
-    }
-    const validStudents = newStudents.value.filter(
-      (student) => student.name.trim() && student.email.trim() && student.major.trim()
-    )
-    if (!validStudents.length) return
-    validStudents.forEach((student, index) => {
-      const yearValue = standingToYear[student.year] ?? '1st Year'
-      addStudent({
-        id: `CUSTOM-S-${Date.now()}-${index}`,
-        name: student.name.trim(),
-        email: student.email.trim(),
-        gender: student.gender,
-        raceEthnicity: 'Not provided',
-        major: student.major.trim(),
-        year: yearValue,
-        class: yearValue,
-        skills: [],
-        semesters: [],
-        projects: [],
-        isMentor: false,
-        meetingDay: '',
-        participationStatus: 'Unassigned',
-        statusNote: 'Added to the program and awaiting a project assignment.',
-        courseEnrollment: student.courseEnrollment,
-      })
-    })
-    newStudents.value = [blankStudent()]
-    showAddForm.value = false
-  }
-
-  function confirmRemoveStudent(studentId: string) {
-    removeStudent(studentId)
-    pendingRowRemoval.value = null
-    selectedStudents.value = selectedStudents.value.filter((id) => id !== studentId)
-    if (expanded.value === studentId) expanded.value = null
-  }
-
-  const allFilteredSelected = computed(
-    () =>
-      filtered.value.length > 0 &&
-      filtered.value.every((student) => selectedStudents.value.includes(student.id))
-  )
-
-  function toggleAllFiltered() {
-    if (allFilteredSelected.value) {
-      const filteredIds = new Set(filtered.value.map((student) => student.id))
-      selectedStudents.value = selectedStudents.value.filter((id) => !filteredIds.has(id))
-    } else {
-      selectedStudents.value = Array.from(
-        new Set([...selectedStudents.value, ...filtered.value.map((student) => student.id)])
-      )
-    }
-    confirmingRemoval.value = false
-  }
-
-  function confirmRemoveSelectedStudents() {
-    selectedStudents.value.forEach(confirmRemoveStudent)
-    selectedStudents.value = []
-    confirmingRemoval.value = false
-  }
-
-  function confirmSelectedAction() {
-    if (studentBulkAction.value === 'Remove') {
-      confirmRemoveSelectedStudents()
-      return
-    }
-    selectedStudents.value.forEach((studentId) => {
-      updateStudent(studentId, {
-        participationStatus: studentBulkAction.value,
-        statusNote: statusNote.value.trim() || undefined,
-      })
-    })
-    selectedStudents.value = []
-    confirmingRemoval.value = false
-    statusNote.value = ''
-  }
-
-  function studentStatus(student: Student) {
-    return student.participationStatus ?? 'Assigned'
   }
 
   const course2200Count = computed(
@@ -318,8 +227,8 @@
           ? 'Female'
           : student.gender === 'M'
             ? 'Male'
-            : student.gender === 'NB'
-              ? 'Nonbinary'
+            : student.gender === 'Other'
+              ? 'Other'
               : 'Not specified'
 
       counts[label] = (counts[label] ?? 0) + 1
@@ -340,76 +249,8 @@
       >
         Students
       </h1>
-      <button class="primary-button" @click="showAddForm = !showAddForm">
-        {{ showAddForm ? 'Cancel' : 'Add Student' }}
-      </button>
+      <button class="primary-button" @click="emit('editRecords')">Add or remove students</button>
     </div>
-
-    <form v-if="showAddForm" class="stat-card add-record-form" @submit.prevent="confirmAddStudent">
-      <div class="form-heading">
-        <div>
-          <h2>Add Student</h2>
-          <p>Review the information, then use the confirmation button to add the record.</p>
-        </div>
-      </div>
-      <div v-for="(student, index) in newStudents" :key="index" class="bulk-entry-row">
-        <div class="bulk-entry-heading">
-          <strong>Student {{ index + 1 }}</strong>
-          <button
-            v-if="newStudents.length > 1"
-            class="remove-button"
-            type="button"
-            @click="newStudents.splice(index, 1)"
-          >
-            Remove Row
-          </button>
-        </div>
-        <div class="form-grid">
-          <label><span>Name</span><input v-model="student.name" type="text" required /></label>
-          <label><span>Email</span><input v-model="student.email" type="text" required /></label>
-          <label><span>Major</span><input v-model="student.major" type="text" required /></label>
-          <label>
-            <span>Year</span>
-            <select v-model="student.year">
-              <option>Freshman</option>
-              <option>Sophomore</option>
-              <option>Junior</option>
-              <option>Senior</option>
-            </select>
-          </label>
-          <label>
-            <span>Gender</span>
-            <select v-model="student.gender">
-              <option>F</option>
-              <option>M</option>
-              <option>NB</option>
-            </select>
-          </label>
-          <label>
-            <span>EPICS Course</span>
-            <select v-model="student.courseEnrollment">
-              <option value="EPCS 2200">EPCS 2200</option>
-              <option value="EPCS 3200">EPCS 3200</option>
-            </select>
-          </label>
-        </div>
-      </div>
-      <div class="add-row-bar">
-        <button class="secondary-button" type="button" @click="newStudents.push(blankStudent())">
-          Add Another Student
-        </button>
-      </div>
-      <div class="confirmation-bar">
-        <span
-          >This action will add {{ newStudents.length }} student record{{
-            newStudents.length === 1 ? '' : 's'
-          }}.</span
-        >
-        <button class="confirm-button" type="submit">
-          Confirm Add {{ newStudents.length }} Student{{ newStudents.length === 1 ? '' : 's' }}
-        </button>
-      </div>
-    </form>
 
     <div class="filter-bar" style="margin-bottom: 16px">
       <input
@@ -603,64 +444,10 @@
       </div>
     </details>
 
-    <div class="bulk-toolbar">
-      <div class="bulk-selection">
-        <button class="secondary-button" @click="toggleAllFiltered">
-          {{ allFilteredSelected ? 'Deselect All Results' : 'Select All Results' }}
-        </button>
-        <span>{{ selectedStudents.length }} selected</span>
-      </div>
-      <div v-if="selectedStudents.length" class="bulk-actions">
-        <template v-if="confirmingRemoval">
-          <div class="student-action-confirmation">
-            <span>
-              Confirm “{{ studentBulkAction }}” for {{ selectedStudents.length }} student{{
-                selectedStudents.length === 1 ? '' : 's'
-              }}?
-            </span>
-            <input
-              v-if="studentBulkAction !== 'Remove'"
-              v-model="statusNote"
-              type="text"
-              placeholder="Add a note, such as removed from project or awaiting placement"
-            />
-          </div>
-          <button
-            :class="studentBulkAction === 'Remove' ? 'danger-button' : 'confirm-button'"
-            @click="confirmSelectedAction"
-          >
-            Confirm {{ studentBulkAction }}
-          </button>
-          <button class="cancel-button" @click="confirmingRemoval = false">Cancel</button>
-        </template>
-        <template v-else>
-          <select v-model="studentBulkAction" aria-label="Choose action for selected students">
-            <option value="Assigned">Mark as Assigned</option>
-            <option value="Unassigned">Mark as Unassigned</option>
-            <option value="Exited Program">Mark as Exited Program</option>
-            <option value="Remove">Remove to Recovery</option>
-          </select>
-          <button class="cancel-button" @click="selectedStudents = []">Clear Selection</button>
-          <button class="secondary-button" @click="confirmingRemoval = true">
-            Apply to Selected
-          </button>
-          <button class="remove-button" @click="askRemoveSelected">Remove Selected</button>
-        </template>
-      </div>
-    </div>
-
     <div class="stat-card" style="padding: 0; overflow: hidden">
       <table class="data-table">
         <thead>
           <tr>
-            <th class="selection-cell">
-              <input
-                type="checkbox"
-                :checked="allFilteredSelected"
-                aria-label="Select all filtered students"
-                @change="toggleAllFiltered"
-              />
-            </th>
             <th>Student</th>
             <th>Email</th>
             <th>EPICS Course</th>
@@ -677,14 +464,6 @@
               @click="toggleExpand(s.id)"
               style="cursor: pointer; color: var(--ui-text-highlighted); background: var(--ui-bg)"
             >
-              <td class="selection-cell" @click.stop>
-                <input
-                  v-model="selectedStudents"
-                  type="checkbox"
-                  :value="s.id"
-                  :aria-label="`Select ${s.name}`"
-                />
-              </td>
               <td>
                 <div class="student-name-cell">
                   <span style="font-weight: 600">{{ s.name }}</span>
@@ -731,22 +510,11 @@
                 </span>
               </td>
               <td @click.stop>
-                <div v-if="pendingRowRemoval === s.id" class="row-removal-confirmation">
-                  <span>Remove this student?</span>
-                  <button class="danger-button" @click="confirmRemoveStudent(s.id)">Confirm</button>
-                  <button class="cancel-button" @click="pendingRowRemoval = null">Cancel</button>
-                </div>
-                <template v-else>
-                  <div style="display: flex; gap: 8px; align-items: center">
-                    <button class="secondary-button" @click="startEditingStudent(s)">Edit</button>
-
-                    <button class="remove-button" @click="pendingRowRemoval = s.id">Remove</button>
-                  </div>
-                </template>
+                <button class="secondary-button" @click="startEditingStudent(s)">Edit</button>
               </td>
             </tr>
             <tr v-if="expanded === s.id" style="background: var(--ui-bg-elevated)">
-              <td colspan="9" style="padding: 12px 18px">
+              <td colspan="8" style="padding: 12px 18px">
                 <div
                   v-if="editingStudentId === s.id"
                   style="
@@ -770,52 +538,61 @@
 
                   <div class="form-grid">
                     <label>
-                      <span>Name</span>
-                      <input v-model="editStudentForm.name" type="text" />
+                      <span>First name</span>
+                      <input v-model="editStudentForm.firstName" type="text" />
+                    </label>
+
+                    <label>
+                      <span>Last name</span>
+                      <input v-model="editStudentForm.lastName" type="text" />
                     </label>
 
                     <label>
                       <span>Email</span>
-                      <input v-model="editStudentForm.email" type="email" />
+                      <input v-model="editStudentForm.email" type="text" inputmode="email" />
                     </label>
 
-                    <label>
-                      <span>Major</span>
-                      <input v-model="editStudentForm.major" type="text" />
-                    </label>
+                    <template v-if="s.enrollmentId">
+                      <label>
+                        <span>Major</span>
+                        <input v-model="editStudentForm.major" type="text" />
+                      </label>
 
-                    <label>
-                      <span>Year</span>
-                      <select v-model="editStudentForm.year">
-                        <option value="1st Year">Freshman</option>
-                        <option value="2nd Year">Sophomore</option>
-                        <option value="3rd Year">Junior</option>
-                        <option value="4th Year">Senior</option>
-                      </select>
-                    </label>
+                      <label>
+                        <span>Year</span>
+                        <select v-model="editStudentForm.year">
+                          <option value="1st Year">Freshman</option>
+                          <option value="2nd Year">Sophomore</option>
+                          <option value="3rd Year">Junior</option>
+                          <option value="4th Year">Senior</option>
+                        </select>
+                      </label>
 
-                    <label>
-                      <span>Gender</span>
-                      <select v-model="editStudentForm.gender">
-                        <option value="F">F</option>
-                        <option value="M">M</option>
-                        <option value="NB">NB</option>
-                      </select>
-                    </label>
+                      <label>
+                        <span>Gender</span>
+                        <select v-model="editStudentForm.gender">
+                          <option value="F">F</option>
+                          <option value="M">M</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </label>
 
-                    <label>
-                      <span>Race/Ethnicity</span>
-                      <input v-model="editStudentForm.raceEthnicity" type="text" />
-                    </label>
-
-                    <label>
-                      <span>EPICS Course</span>
-                      <select v-model="editStudentForm.courseEnrollment">
-                        <option value="EPCS 2200">EPCS 2200</option>
-                        <option value="EPCS 3200">EPCS 3200</option>
-                      </select>
-                    </label>
+                      <label>
+                        <span>EPICS Course</span>
+                        <select v-model="editStudentForm.course">
+                          <option value="EPCS 2200">EPCS 2200</option>
+                          <option value="EPCS 3200">EPCS 3200</option>
+                        </select>
+                      </label>
+                    </template>
                   </div>
+                  <p
+                    v-if="s.enrollmentSemester"
+                    style="margin-top: 12px; font-size: 12px; color: var(--ui-text-muted)"
+                  >
+                    Major, year, gender and course are saved for
+                    {{ getSemesterLabel(s.enrollmentSemester) }}, their latest semester.
+                  </p>
 
                   <div
                     style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px"
@@ -824,7 +601,12 @@
                       Cancel
                     </button>
 
-                    <button type="button" class="primary-button" @click.stop="saveStudentEdits">
+                    <button
+                      type="button"
+                      class="primary-button"
+                      :disabled="saving"
+                      @click.stop="saveStudentEdits(s)"
+                    >
                       Save Changes
                     </button>
                   </div>
@@ -897,11 +679,6 @@
                     <div
                       style="font-size: 12px; color: var(--ui-text-highlighted); margin-bottom: 6px"
                     >
-                      <strong>Race/Ethnicity:</strong> {{ s.raceEthnicity || 'Not provided' }}
-                    </div>
-                    <div
-                      style="font-size: 12px; color: var(--ui-text-highlighted); margin-bottom: 6px"
-                    >
                       <strong>Major:</strong> {{ s.major }}
                     </div>
                     <div
@@ -919,7 +696,6 @@
                       {{ teams.filter((team) => team.studentIds.includes(s.id)).length }}
                       semester-specific assignments
                     </div>
-                    <div v-if="s.statusNote" class="student-status-note">{{ s.statusNote }}</div>
                   </div>
                 </div>
               </td>
@@ -938,13 +714,13 @@
       "
     >
       <span style="font-size: 13px; color: var(--ui-text-muted)">
-        <template v-if="filtered.length === 0"> No students found </template>
+        <template v-if="tableStudents.length === 0"> No students found </template>
         <template v-else>
           Showing
           {{ (currentPage - 1) * studentsPerPage + 1 }}–{{
-            Math.min(currentPage * studentsPerPage, filtered.length)
+            Math.min(currentPage * studentsPerPage, tableStudents.length)
           }}
-          of {{ filtered.length }} students (Page {{ currentPage }} of {{ totalPages }})
+          of {{ tableStudents.length }} students (Page {{ currentPage }} of {{ totalPages }})
         </template>
       </span>
 
