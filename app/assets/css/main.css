@@ -1,8 +1,43 @@
 @import 'tailwindcss';
 @import '@nuxt/ui';
 
+/* "comet": UT Dallas orange (#e87500 at 500), the app's one accent (app.config.ts). */
+@theme static {
+    --color-comet-50: #fff7ed;
+    --color-comet-100: #ffedd5;
+    --color-comet-200: #fdd8aa;
+    --color-comet-300: #fbbb72;
+    --color-comet-400: #f69a3c;
+    --color-comet-500: #e87500;
+    --color-comet-600: #c75b12;
+    --color-comet-700: #a2470f;
+    --color-comet-800: #803a12;
+    --color-comet-900: #683112;
+    --color-comet-950: #3a1606;
+
+    /* Tailwind's gray has a blue cast; much of the app writes gray-* by hand,
+       so point it at true neutral to match Nuxt UI's neutral. */
+    --color-gray-50: var(--color-neutral-50);
+    --color-gray-100: var(--color-neutral-100);
+    --color-gray-200: var(--color-neutral-200);
+    --color-gray-300: var(--color-neutral-300);
+    --color-gray-400: var(--color-neutral-400);
+    --color-gray-500: var(--color-neutral-500);
+    --color-gray-600: var(--color-neutral-600);
+    --color-gray-700: var(--color-neutral-700);
+    --color-gray-800: var(--color-neutral-800);
+    --color-gray-900: var(--color-neutral-900);
+    --color-gray-950: var(--color-neutral-950);
+}
+
 :root {
     --ui-container: 95%;
+    /* A shade darker than Nuxt UI's default so white labels on orange buttons stay readable. */
+    --ui-primary: var(--ui-color-primary-600);
+}
+
+.dark {
+    --ui-primary: var(--ui-color-primary-400);
 }
 
 /* Show a hand cursor on anything clickable, and a "not allowed" cursor on
