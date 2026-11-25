@@ -2,6 +2,7 @@
   import { downloadCsv } from '~/utils/csvExport'
   import { formatSemester, semesterOrder, titleCase } from '~/utils/labels'
   import CreateSemesterModal from '~/components/modals/CreateSemesterModal.vue'
+  import WorkbenchMoveModal from '~/components/modals/WorkbenchMoveModal.vue'
   import type { CommandPaletteGroup, CommandPaletteItem, TableColumn } from '@nuxt/ui'
   import { MEETING_DAY_OPTIONS } from '~/utils/options'
   import type { ProjectRead } from '#server/services/projectService'
@@ -319,6 +320,14 @@
     ).length
   }
   const bidCountForDay = computed(() => bidCountFor(meetingDay.value))
+  // The board's headline: of the students placed on this day's teams, how many
+  // are on one of their top three picks.
+  const topThreeForDay = computed(() => {
+    const ranks = teamsForDay.value.flatMap((t) =>
+      membershipsForTeam(t.id).map((m) => boardRank(m.studentId, t.projectId))
+    )
+    return { placed: ranks.length, topThree: ranks.filter((r) => r && r <= 3).length }
+  })
 
   // Manage Teams' day switch: each day with its bid count.
   const dayTabs = computed(() =>
@@ -1423,6 +1432,14 @@
   // Rank colour says how good a fit is: blue for 1st/2nd, amber for 3rd, grey for
   // anything lower or unranked. Red and green are kept for lock status (red locked,
   // green unlocked), so the two never read as the same thing.
+  // Pick text on the team cards: 1st and 2nd stay quiet, so only the weak fits
+  // (3rd in amber, lower or unranked in red) catch the eye.
+  function pickTone(rank: number | undefined) {
+    if (rank && rank <= 2) return 'text-gray-500 dark:text-gray-400'
+    if (rank === 3) return 'text-amber-600 dark:text-amber-400'
+    return 'font-medium text-red-600 dark:text-red-400'
+  }
+
   function rankColor(rank: number | undefined) {
     if (rank && rank <= 2) return 'info'
     if (rank === 3) return 'warning'
@@ -1500,7 +1517,7 @@
     const drag = boardDrag.value
     onBoardDragEnd()
     if (drag?.kind !== 'student' || drag.fromTeamId === teamId) return
-    await moveStudentOnBoard(drag.studentId, drag.fromTeamId, teamId)
+    await requestMove(drag.studentId, drag.fromTeamId, teamId)
   }
 
   async function moveStudentOnBoard(
@@ -1588,11 +1605,90 @@
     return teamsForDay.value.find((t) => t.id === teamId)
   }
 
-  // The other team, when exactly two are on the Workbench — the "there" column.
-  function otherWorkbenchTeam(teamId: string) {
-    return workbenchTeams.value.length === 2
-      ? workbenchTeams.value.find((t) => t.id !== teamId)
-      : undefined
+  // ── Workbench table ──────────────────────────────────────────────────────────
+  // The mentor's layout: one column per Workbench project, one row per student,
+  // students grouped top to bottom by the project they're on. Each project has its
+  // own colour, used on its column header, its group of rows and the cell where a
+  // student sits now. Every other cell is that student's pick for that column's
+  // project, marked ↑ when it's a higher pick than where they are and ↓ when lower.
+  // Clicking a cell, or dragging a row onto a column, opens a confirm to move them.
+
+  // Spelled out in full so Tailwind keeps every class. Left out on purpose: red
+  // and green (locked/unlocked, lower/higher pick), amber (warnings, 3rd pick) and
+  // orange (the app's accent), so a project's colour never reads as one of those.
+  const TEAM_COLORS = [
+    { dot: 'bg-sky-500', bar: 'border-sky-500', tint: 'bg-sky-50 dark:bg-sky-400/10', text: 'text-sky-700 dark:text-sky-300' },
+    { dot: 'bg-fuchsia-500', bar: 'border-fuchsia-500', tint: 'bg-fuchsia-50 dark:bg-fuchsia-400/10', text: 'text-fuchsia-700 dark:text-fuchsia-300' },
+    { dot: 'bg-teal-500', bar: 'border-teal-500', tint: 'bg-teal-50 dark:bg-teal-400/10', text: 'text-teal-700 dark:text-teal-300' },
+    { dot: 'bg-blue-500', bar: 'border-blue-500', tint: 'bg-blue-50 dark:bg-blue-400/10', text: 'text-blue-700 dark:text-blue-300' },
+    { dot: 'bg-pink-500', bar: 'border-pink-500', tint: 'bg-pink-50 dark:bg-pink-400/10', text: 'text-pink-700 dark:text-pink-300' },
+    { dot: 'bg-cyan-500', bar: 'border-cyan-500', tint: 'bg-cyan-50 dark:bg-cyan-400/10', text: 'text-cyan-700 dark:text-cyan-300' },
+    { dot: 'bg-yellow-400', bar: 'border-yellow-400', tint: 'bg-yellow-50 dark:bg-yellow-300/10', text: 'text-yellow-800 dark:text-yellow-200' },
+    { dot: 'bg-lime-500', bar: 'border-lime-500', tint: 'bg-lime-50 dark:bg-lime-400/10', text: 'text-lime-700 dark:text-lime-300' },
+  ] as const
+
+  // A team keeps its colour while it's on the Workbench, so putting another one
+  // back doesn't recolour the rest. A new team takes the first free colour.
+  const colorSlots = ref(new Map<string, number>())
+  watch(
+    workbenchTeamIds,
+    (ids) => {
+      const slots = new Map([...colorSlots.value].filter(([id]) => ids.includes(id)))
+      for (const id of ids) {
+        if (slots.has(id)) continue
+        const used = new Set(slots.values())
+        let slot = 0
+        while (used.has(slot % TEAM_COLORS.length) && slot < TEAM_COLORS.length) slot++
+        slots.set(id, slot % TEAM_COLORS.length)
+      }
+      colorSlots.value = slots
+    },
+    { immediate: true }
+  )
+  function teamColor(teamId: string) {
+    return TEAM_COLORS[colorSlots.value.get(teamId) ?? 0]!
+  }
+
+  // Each Workbench project's students, best pick first, then by name, with one
+  // cell per Workbench column.
+  const workbenchGroups = computed(() =>
+    workbenchTeams.value.map((team) => ({
+      team,
+      members: [...membershipsForTeam(team.id)]
+        .sort(
+          (a, b) =>
+            (boardRank(a.studentId, team.projectId) ?? Infinity) -
+              (boardRank(b.studentId, team.projectId) ?? Infinity) ||
+            `${a.Student.firstName} ${a.Student.lastName}`.localeCompare(
+              `${b.Student.firstName} ${b.Student.lastName}`
+            )
+        )
+        .map((m) => ({
+          m,
+          cells: workbenchTeams.value.map((col) => ({
+            col,
+            ...workbenchCell(m.studentId, team.id, col),
+          })),
+        })),
+    }))
+  )
+
+  // The "Proj" bar on each column header: how its students' picks break down.
+  const PICK_MIX = [
+    { key: '1st', bar: 'bg-gray-800 dark:bg-gray-100', test: (r?: number) => r === 1 },
+    { key: '2nd', bar: 'bg-gray-500 dark:bg-gray-400', test: (r?: number) => r === 2 },
+    { key: '3rd', bar: 'bg-amber-400 dark:bg-amber-500', test: (r?: number) => r === 3 },
+    { key: 'lower or none', bar: 'bg-gray-300 dark:bg-gray-700', test: (r?: number) => !r || r > 3 },
+  ]
+  function pickMix(team: { id: string; projectId: string }) {
+    const ranks = membershipsForTeam(team.id).map((m) => boardRank(m.studentId, team.projectId))
+    return PICK_MIX.map((p) => ({ ...p, count: ranks.filter(p.test).length })).filter(
+      (p) => p.count
+    )
+  }
+  function pickMixTitle(team: { id: string; projectId: string }) {
+    const mix = pickMix(team)
+    return mix.length ? mix.map((p) => `${p.count} on their ${p.key}`).join(', ') : 'No students yet'
   }
 
   // Moves read "1st → 3rd ↓": their pick now, then their pick after the move.
@@ -1603,24 +1699,65 @@
   }
 
   const MOVE_STYLE = {
-    better: { color: 'success', icon: 'i-heroicons-arrow-up', label: 'Happier there' },
-    worse: { color: 'error', icon: 'i-heroicons-arrow-down', label: 'Less happy there' },
-    same: { color: 'neutral', icon: 'i-heroicons-minus', label: 'Same either way' },
+    better: { color: 'success', icon: 'i-heroicons-arrow-up', label: 'Happier there', text: 'text-green-600 dark:text-green-400' },
+    worse: { color: 'error', icon: 'i-heroicons-arrow-down', label: 'Less happy there', text: 'text-red-500 dark:text-red-400' },
+    same: { color: 'neutral', icon: 'i-heroicons-minus', label: 'Same either way', text: 'text-gray-500' },
   } as const
 
-  function moveStyle(now: number | undefined, after: number | undefined) {
+  function moveDirection(now: number | undefined, after: number | undefined) {
     const a = after ?? Infinity
     const n = now ?? Infinity
-    return MOVE_STYLE[a < n ? 'better' : a > n ? 'worse' : 'same']
+    return a < n ? 'better' : a > n ? 'worse' : 'same'
+  }
+  function moveStyle(now: number | undefined, after: number | undefined) {
+    return MOVE_STYLE[moveDirection(now, after)]
   }
 
-  function moveRanks(studentId: string, teamId: string) {
-    const here = teamById(teamId)
-    const there = otherWorkbenchTeam(teamId)
-    if (!here || !there) return null
-    const now = boardRank(studentId, here.projectId)
-    const after = boardRank(studentId, there.projectId)
-    return { now: pickText(now), after: pickText(after), ...moveStyle(now, after) }
+  // One cell of the table: this student, that column's project.
+  function workbenchCell(studentId: string, fromTeamId: string, column: DayTeam) {
+    const from = teamById(fromTeamId)
+    const rank = boardRank(studentId, column.projectId)
+    const here = column.id === fromTeamId
+    // A project they never picked is just "—": an arrow on every such cell would
+    // drown out the moves that mean something.
+    const style = rank ? moveStyle(from && boardRank(studentId, from.projectId), rank) : MOVE_STYLE.same
+    return {
+      here,
+      text: rank ? ordinal(rank) : '—',
+      style,
+      title: here
+        ? `On ${column.projectName} now (their ${rankText(rank)})`
+        : rank
+          ? `Move to ${column.projectName}: their ${rankText(rank)}. ${style.label}.`
+          : `Move to ${column.projectName}: they didn't pick it.`,
+    }
+  }
+
+  const moveModal = overlay.create(WorkbenchMoveModal)
+
+  // Every Workbench move, click or drag, comes through here: show what it means
+  // for the student and which rules it breaks, then move only on confirm.
+  async function requestMove(studentId: string, fromTeamId: string, toTeamId: string) {
+    if (boardBusy.value || fromTeamId === toTeamId) return
+    const from = teamById(fromTeamId)
+    const to = teamById(toTeamId)
+    if (!from || !to) return
+    const before = boardRank(studentId, from.projectId)
+    const after = boardRank(studentId, to.projectId)
+    const ok = await moveModal.open({
+      studentName: studentName(studentId),
+      fromName: from.projectName,
+      toName: to.projectName,
+      fromDot: teamColor(from.id).dot,
+      toDot: teamColor(to.id).dot,
+      before: pickText(before),
+      after: pickText(after),
+      direction: moveDirection(before, after),
+      warnings: moveWarnings(studentId, from, to),
+    }).result
+    if (!ok) return
+    const moved = await moveStudentOnBoard(studentId, fromTeamId, toTeamId)
+    if (moved) comparePicks.value = comparePicks.value.filter((p) => p.studentId !== studentId)
   }
 
   function firstName(studentId: string) {
@@ -1658,21 +1795,6 @@
       warnings.push(`${firstName(studentId)} is locked and stays locked on the new team`)
     return warnings
   }
-
-  // One student picked: what moving them to each other Workbench team would mean.
-  const compareMoveOptions = computed(() => {
-    const pick = comparePicks.value.length === 1 ? comparePicks.value[0] : undefined
-    const from = pick && teamById(pick.teamId)
-    if (!pick || !from) return []
-    return workbenchTeams.value
-      .filter((t) => t.id !== from.id)
-      .map((to) => ({
-        to,
-        before: boardRank(pick.studentId, from.projectId),
-        after: boardRank(pick.studentId, to.projectId),
-        warnings: moveWarnings(pick.studentId, from, to),
-      }))
-  })
 
   // Two students on different teams picked: the swap, both sides.
   const swapPreview = computed(() => {
@@ -1743,13 +1865,6 @@
         .map((c) => ({ ...c, current: c.projectId === currentProjectId })),
     }
   })
-
-  async function confirmCompareMove(toTeamId: string) {
-    const pick = comparePicks.value[0]
-    if (!pick) return
-    const moved = await moveStudentOnBoard(pick.studentId, pick.teamId, toTeamId)
-    if (moved) comparePicks.value = []
-  }
 
   async function confirmSwap() {
     const preview = swapPreview.value
@@ -2081,7 +2196,7 @@
       <h2 class="flex items-center gap-1.5 text-lg font-semibold">
         3. Manage Teams
         <InfoTip
-          text="Bring teams up to the Workbench and drag students between them. Click a student to see their choices, then click someone on another team to try a swap. Nothing moves until you confirm."
+          text="Bring teams up to the Workbench: each one becomes a coloured column, with its students grouped below. Click a cell (or drag a row onto a column) to move a student there. Click two names on different projects to try a swap. Nothing moves until you confirm."
         />
       </h2>
       <!-- Toolbar from the whiteboard sketch: 3200 view, versions, then ⚙. -->
@@ -2220,6 +2335,13 @@
       />
       <p class="text-sm text-gray-500">
         {{ teamsForDay.length }} teams · {{ bidCountForDay }} bids
+        <template v-if="topThreeForDay.placed">
+          ·
+          <span class="font-medium text-gray-900 tabular-nums dark:text-white">
+            {{ topThreeForDay.topThree }} of {{ topThreeForDay.placed }}
+          </span>
+          on a top-3 pick
+        </template>
       </p>
       <UButton
         v-if="teamsHaveMembers"
@@ -2972,7 +3094,7 @@
           <h3 class="flex flex-wrap items-center gap-x-1.5 font-medium">
             Workbench
             <span class="font-normal text-gray-500">({{ workbenchTeams.length }})</span>
-            <InfoTip text="Teams you're working on, side by side. × puts a team back. A student's padlock keeps them on their team when you regenerate." />
+            <InfoTip text="Projects across, students down, grouped by the project they're on. Each cell is that student's pick for the column's project: ↑ a higher pick than where they are, ↓ lower. × puts a project back. A student's padlock keeps them where they are when you regenerate." />
             <span v-if="!workbenchTeams.length" class="text-sm font-normal text-gray-500 sm:ms-2">
               Click or drag a team here.
             </span>
@@ -3012,12 +3134,29 @@
                     no bid
                   </UBadge>
                 </div>
-                <div class="flex flex-wrap items-center gap-1 text-xs">
-                  {{ side.from.projectName }}
-                  <UBadge :color="rankColor(side.before)" variant="subtle" size="sm">{{ rankText(side.before) }}</UBadge>
-                  →
-                  {{ side.to.projectName }}
-                  <UBadge :color="rankColor(side.after)" variant="solid" size="sm">{{ rankText(side.after) }}</UBadge>
+                <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+                  <span class="flex items-center gap-1">
+                    <span :class="['size-2 shrink-0 rounded-full', teamColor(side.from.id).dot]" />
+                    {{ side.from.projectName }}
+                  </span>
+                  <UIcon name="i-heroicons-arrow-right" class="text-gray-400" />
+                  <span class="flex items-center gap-1 font-medium">
+                    <span :class="['size-2 shrink-0 rounded-full', teamColor(side.to.id).dot]" />
+                    {{ side.to.projectName }}
+                  </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span class="text-gray-500">Their pick:</span>
+                  {{ pickText(side.before) }}
+                  <UIcon name="i-heroicons-arrow-right" class="text-gray-400" />
+                  <UBadge
+                    :color="moveStyle(side.before, side.after).color"
+                    :trailing-icon="moveStyle(side.before, side.after).icon"
+                    variant="subtle"
+                    size="sm"
+                  >
+                    {{ pickText(side.after) }}
+                  </UBadge>
                 </div>
                 <ol class="space-y-0.5 text-xs">
                   <li v-if="!compareChoices(side.studentId, []).length" class="text-amber-500">
@@ -3057,215 +3196,283 @@
                   no bid
                 </UBadge>
                 <p class="text-xs text-gray-500">
-                  Click someone on another team to try a swap.
+                  Click a cell in their row to move them, or click someone on another
+                  project to try a swap.
                 </p>
               </div>
               <UButton label="Clear" size="xs" color="neutral" variant="ghost" @click="comparePicks = []" />
             </div>
-            <!-- Their picks already show in the preferences bar and the All teams
-                 spotlight, so this only adds what's new: where a move would put them. -->
-            <ul class="space-y-2">
-              <li v-for="option in compareMoveOptions" :key="option.to.id" class="space-y-1">
-                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span class="flex flex-wrap items-center gap-1">
-                    Move to {{ option.to.projectName }}:
-                    <span class="text-gray-700 dark:text-gray-300">{{ pickText(option.before) }}</span>
-                    →
-                    <UBadge
-                      :color="moveStyle(option.before, option.after).color"
-                      :trailing-icon="moveStyle(option.before, option.after).icon"
-                      :title="moveStyle(option.before, option.after).label"
-                      variant="subtle"
-                      size="sm"
-                    >
-                      {{ pickText(option.after) }}
-                    </UBadge>
-                  </span>
-                  <UButton
-                    label="Move"
-                    size="xs"
-                    color="neutral"
-                    variant="soft"
-                    :disabled="boardBusy"
-                    @click="confirmCompareMove(option.to.id)"
-                  />
-                </div>
-                <ul v-if="option.warnings.length" class="space-y-0.5 text-xs text-amber-600 dark:text-amber-400">
-                  <li v-for="w in option.warnings" :key="w" class="flex items-start gap-1">
-                    <UIcon name="i-heroicons-exclamation-triangle" class="mt-0.5 shrink-0" />
-                    {{ w }}
-                  </li>
-                </ul>
-              </li>
-              <li v-if="!compareMoveOptions.length" class="text-xs text-gray-500">
-                Bring up another team to see moves.
-              </li>
-            </ul>
           </template>
         </div>
 
+        <!-- Workbench table: projects across, students down, grouped by the project
+             they're on. A cell is that student's pick for the column's project. -->
         <div
           v-if="workbenchTeams.length"
-          class="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]"
+          class="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
         >
-          <div
-            v-for="team in workbenchTeams"
-            :key="team.id"
-            draggable="true"
-            :class="[
-              'space-y-2 rounded-lg border bg-white p-3 text-sm dark:bg-gray-900',
-              boardDropTarget === team.id
-                ? 'border-primary-500 ring-2 ring-primary-500'
-                : 'border-gray-200 dark:border-gray-800',
-              boardDrag?.kind === 'team' && boardDrag.teamId === team.id ? 'opacity-40' : '',
-            ]"
-            @dragstart="onBoardDragStart($event, { kind: 'team', teamId: team.id })"
-            @dragend="onBoardDragEnd"
-            @dragover="onTeamDragOver($event, team.id)"
-            @dragleave="boardDropTarget === team.id && (boardDropTarget = null)"
-            @drop.prevent.stop="onTeamDrop(team.id)"
-          >
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <div class="font-medium">{{ team.projectName }}</div>
-                <div class="text-xs text-gray-500">
-                  <span :class="sizeWarn(team.id) ? 'text-amber-500' : ''">
-                    {{ team.memberCount }}/{{ config.max_team_size }} members
+          <table class="w-full border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr>
+                <th
+                  scope="col"
+                  class="sticky left-0 z-20 min-w-44 border-b border-gray-200 bg-white px-3 py-2 text-left align-bottom font-medium dark:border-gray-800 dark:bg-gray-900"
+                >
+                  Student
+                  <span class="block text-xs font-normal text-gray-500">
+                    Each cell is their pick for that project
                   </span>
-                  ·
-                  <span :class="warn3200(team.id) ? 'text-amber-500' : ''">
-                    {{ boardCount3200(team.id) }} × 3200
-                  </span>
-                  <span v-if="teamWarnings(team.id).length" class="block text-amber-500">
-                    ⚠ {{ teamWarnings(team.id).join('. ') }}
-                  </span>
-                </div>
-              </div>
-              <UBadge
-                v-if="boardDrag?.kind === 'student' && canDropStudentOn(team.id)"
-                :color="rankColor(boardRank(boardDrag.studentId, team.projectId))"
-                variant="solid"
-                size="md"
-              >
-                {{ rankText(boardRank(boardDrag.studentId, team.projectId)) }}
-              </UBadge>
-              <div v-else class="flex shrink-0 items-center gap-1">
-                <UButton
-                  v-if="team.memberCount > 0"
-                  label="Improve"
-                  size="xs"
-                  color="neutral"
-                  variant="ghost"
-                  @click="openImprove(team.id)"
-                />
-                <UButton
-                  v-if="team.memberCount > 0"
-                  label="Lock"
-                  icon="i-heroicons-lock-open"
-                  title="Unlocked. Click to lock"
-                  size="xs"
-                  color="success"
-                  variant="ghost"
-                  :loading="lockingTeamKey === team.id"
-                  @click="lockFromBoard(team.id, true)"
-                />
-                <UButton
-                  icon="i-heroicons-x-mark"
-                  aria-label="Put back"
-                  size="xs"
-                  color="neutral"
-                  variant="ghost"
-                  @click="putBack(team.id)"
-                />
-              </div>
-            </div>
-
-            <p
-              v-if="otherWorkbenchTeam(team.id)"
-              class="mb-1 truncate px-2 text-xs text-gray-500"
-              :title="`Their pick now → if moved to ${otherWorkbenchTeam(team.id)!.projectName}`"
-            >
-              Their pick now → if moved to
-              <span class="font-medium text-gray-700 dark:text-gray-300">{{ otherWorkbenchTeam(team.id)!.projectName }}</span>
-            </p>
-            <ul class="space-y-1">
-              <li
-                v-for="m in membershipsForTeam(team.id)"
-                :key="m.id"
-                draggable="true"
-                :class="[
-                  'cursor-pointer rounded border px-2 py-1 active:cursor-grabbing',
-                  isPicked(m.studentId)
-                    ? 'border-primary-500 ring-1 ring-primary-500'
-                    : 'border-gray-100 hover:border-primary-300 dark:border-gray-800',
-                  boardDrag?.kind === 'student' && boardDrag.studentId === m.studentId
-                    ? 'opacity-40'
-                    : '',
-                ]"
-                @dragstart.stop="
-                  onBoardDragStart($event, {
-                    kind: 'student',
-                    studentId: m.studentId,
-                    fromTeamId: team.id,
-                  })
-                "
-                @dragend.stop="onBoardDragEnd"
-                @click.stop="pickForCompare(m.studentId, team.id)"
-              >
-                <div class="flex flex-wrap items-center justify-between gap-x-2 sm:flex-nowrap">
-                  <span class="flex min-w-0 flex-wrap items-center gap-x-1">
-                    <span>{{ m.Student.firstName }} {{ m.Student.lastName }}</span>
-                    <span class="text-xs text-gray-500">· {{ majorOf(m.studentId) }}</span>
-                    <UBadge v-if="boardIs3200(m.studentId)" color="neutral" variant="subtle" size="sm">
-                      3200
-                    </UBadge>
-                    <UBadge v-if="boardIsNoBid(m.studentId)" color="neutral" variant="subtle" size="sm">
-                      no bid
-                    </UBadge>
-                  </span>
-                  <span class="ms-auto flex shrink-0 items-center gap-1 text-xs text-gray-500">
-                    <template v-if="moveRanks(m.studentId, team.id)">
-                      <span class="text-gray-700 dark:text-gray-300">
-                        {{ moveRanks(m.studentId, team.id)!.now }}
-                      </span>
-                      →
-                      <UBadge
-                        :color="moveRanks(m.studentId, team.id)!.color"
-                        :trailing-icon="moveRanks(m.studentId, team.id)!.icon"
-                        :title="moveRanks(m.studentId, team.id)!.label"
-                        variant="subtle"
-                        size="sm"
-                      >
-                        {{ moveRanks(m.studentId, team.id)!.after }}
-                      </UBadge>
-                    </template>
+                </th>
+                <th
+                  v-for="team in workbenchTeams"
+                  :key="team.id"
+                  scope="col"
+                  draggable="true"
+                  :class="[
+                    'min-w-40 border-b border-l border-gray-200 px-2 py-2 text-left align-top font-normal transition-colors dark:border-gray-800',
+                    boardDropTarget === team.id
+                      ? 'bg-primary-50 ring-2 ring-inset ring-primary-500 dark:bg-primary-950/40'
+                      : teamColor(team.id).tint,
+                    boardDrag?.kind === 'team' && boardDrag.teamId === team.id ? 'opacity-40' : '',
+                  ]"
+                  @dragstart="onBoardDragStart($event, { kind: 'team', teamId: team.id })"
+                  @dragend="onBoardDragEnd"
+                  @dragover="onTeamDragOver($event, team.id)"
+                  @drop.prevent.stop="onTeamDrop(team.id)"
+                >
+                  <div class="flex items-start justify-between gap-1">
+                    <span :class="['flex min-w-0 items-center gap-1.5 font-semibold', teamColor(team.id).text]">
+                      <span :class="['size-2.5 shrink-0 rounded-full', teamColor(team.id).dot]" />
+                      <span class="truncate" :title="team.projectName">{{ team.projectName }}</span>
+                    </span>
+                    <UButton
+                      icon="i-heroicons-x-mark"
+                      :aria-label="`Put ${team.projectName} back`"
+                      title="Put back"
+                      size="xs"
+                      color="neutral"
+                      variant="ghost"
+                      class="-me-1 -mt-1 shrink-0"
+                      @click="putBack(team.id)"
+                    />
+                  </div>
+                  <div class="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
+                    <span :class="sizeWarn(team.id) ? 'text-amber-600 dark:text-amber-400' : ''">
+                      {{ team.memberCount }}/{{ config.max_team_size }}
+                    </span>
+                    ·
+                    <span :class="warn3200(team.id) ? 'text-amber-600 dark:text-amber-400' : ''">
+                      {{ boardCount3200(team.id) }} × 3200
+                    </span>
+                    <UIcon
+                      v-if="teamWarnings(team.id).length"
+                      name="i-heroicons-exclamation-triangle"
+                      class="size-4 text-amber-500"
+                      :title="teamWarnings(team.id).join('. ')"
+                      :aria-label="teamWarnings(team.id).join('. ')"
+                    />
+                  </div>
+                  <div
+                    class="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"
+                    :title="pickMixTitle(team)"
+                    role="img"
+                    :aria-label="pickMixTitle(team)"
+                  >
+                    <span
+                      v-for="p in pickMix(team)"
+                      :key="p.key"
+                      :class="p.bar"
+                      :style="{ flexGrow: p.count }"
+                    />
+                  </div>
+                  <div class="mt-1.5 flex h-6 items-center gap-1">
                     <UBadge
-                      v-else
-                      :color="rankColor(boardRank(m.studentId, team.projectId))"
-                      variant="subtle"
+                      v-if="boardDrag?.kind === 'student' && canDropStudentOn(team.id)"
+                      :color="rankColor(boardRank(boardDrag.studentId, team.projectId))"
+                      variant="solid"
                       size="sm"
                     >
-                      {{ rankText(boardRank(m.studentId, team.projectId)) }}
+                      Drop: {{ rankText(boardRank(boardDrag.studentId, team.projectId)) }}
                     </UBadge>
-                    <UButton
-                      :icon="m.locked ? 'i-heroicons-lock-closed' : 'i-heroicons-lock-open'"
-                      :aria-label="m.locked ? 'Unlock student' : 'Lock student'"
-                      :title="m.locked ? 'Locked. Click to unlock' : 'Unlocked. Click to lock'"
-                      size="xs"
-                      :color="m.locked ? 'error' : 'neutral'"
-                      variant="ghost"
-                      :loading="lockingStudentKey === m.studentId"
-                      @click.stop="toggleStudentLock(m.studentId, team.id, !m.locked)"
-                    />
+                    <template v-else-if="team.memberCount > 0">
+                      <UButton
+                        label="Improve"
+                        size="xs"
+                        color="neutral"
+                        variant="ghost"
+                        class="-ms-2"
+                        @click="openImprove(team.id)"
+                      />
+                      <UButton
+                        label="Lock"
+                        icon="i-heroicons-lock-open"
+                        title="Unlocked. Click to lock the whole team"
+                        size="xs"
+                        color="success"
+                        variant="ghost"
+                        :loading="lockingTeamKey === team.id"
+                        @click="lockFromBoard(team.id, true)"
+                      />
+                    </template>
+                  </div>
+                </th>
+              </tr>
+            </thead>
+
+            <tbody v-for="group in workbenchGroups" :key="group.team.id">
+              <tr>
+                <th
+                  scope="colgroup"
+                  :colspan="workbenchTeams.length + 1"
+                  :class="[
+                    'border-b border-l-4 border-b-gray-200 px-3 py-1 text-left text-xs font-semibold dark:border-b-gray-800',
+                    teamColor(group.team.id).bar,
+                    teamColor(group.team.id).tint,
+                    teamColor(group.team.id).text,
+                  ]"
+                  @dragover="onTeamDragOver($event, group.team.id)"
+                  @drop.prevent.stop="onTeamDrop(group.team.id)"
+                >
+                  <span class="sticky left-3">
+                    {{ group.team.projectName }} · {{ group.members.length }}
+                    {{ group.members.length === 1 ? 'student' : 'students' }}
                   </span>
-                </div>
-              </li>
-              <li v-if="!team.memberCount" class="text-xs text-gray-400">
-                Empty. Drag students in.
-              </li>
-            </ul>
-          </div>
+                </th>
+              </tr>
+              <tr v-if="!group.members.length">
+                <td
+                  :colspan="workbenchTeams.length + 1"
+                  :class="['border-b border-l-4 border-b-gray-100 px-3 py-2 text-xs text-gray-500 dark:border-b-gray-800', teamColor(group.team.id).bar]"
+                >
+                  No one here yet. Click a cell in the {{ group.team.projectName }} column, or drag a
+                  student onto it.
+                </td>
+              </tr>
+              <tr
+                v-for="row in group.members"
+                :key="row.m.id"
+                draggable="true"
+                :class="[
+                  'cursor-grab active:cursor-grabbing',
+                  boardDrag?.kind === 'student' && boardDrag.studentId === row.m.studentId ? 'opacity-40' : '',
+                ]"
+                @dragstart="
+                  onBoardDragStart($event, {
+                    kind: 'student',
+                    studentId: row.m.studentId,
+                    fromTeamId: group.team.id,
+                  })
+                "
+                @dragend="onBoardDragEnd"
+              >
+                <th
+                  scope="row"
+                  :class="[
+                    'sticky left-0 z-10 border-b border-l-4 border-b-gray-100 px-2 py-1 text-left font-normal dark:border-b-gray-800',
+                    teamColor(group.team.id).bar,
+                    isPicked(row.m.studentId)
+                      ? 'bg-primary-50 ring-2 ring-inset ring-primary-500 dark:bg-primary-950'
+                      : 'bg-white dark:bg-gray-900',
+                  ]"
+                >
+                  <div class="flex items-center gap-1">
+                    <button
+                      type="button"
+                      class="min-w-0 flex-1 cursor-pointer rounded text-left focus-visible:outline-2 focus-visible:outline-primary-500"
+                      :aria-pressed="isPicked(row.m.studentId)"
+                      :title="isPicked(row.m.studentId) ? 'Selected. Click to clear' : 'Select to see their picks or try a swap'"
+                      @click="pickForCompare(row.m.studentId, group.team.id)"
+                    >
+                      <span class="block truncate font-medium">
+                        {{ row.m.Student.firstName }} {{ row.m.Student.lastName }}
+                      </span>
+                      <span class="flex flex-wrap items-center gap-1 text-xs text-gray-500">
+                        <span class="truncate">{{ majorOf(row.m.studentId) }}</span>
+                        <UBadge v-if="boardIs3200(row.m.studentId)" color="neutral" variant="subtle" size="sm">
+                          3200
+                        </UBadge>
+                        <UBadge v-if="boardIsNoBid(row.m.studentId)" color="neutral" variant="subtle" size="sm">
+                          no bid
+                        </UBadge>
+                      </span>
+                    </button>
+                    <UButton
+                      :icon="row.m.locked ? 'i-heroicons-lock-closed' : 'i-heroicons-lock-open'"
+                      :aria-label="row.m.locked ? 'Unlock student' : 'Lock student'"
+                      :title="row.m.locked ? 'Locked. Click to unlock' : 'Unlocked. Click to lock'"
+                      size="xs"
+                      :color="row.m.locked ? 'error' : 'neutral'"
+                      variant="ghost"
+                      class="shrink-0"
+                      :loading="lockingStudentKey === row.m.studentId"
+                      @click="toggleStudentLock(row.m.studentId, group.team.id, !row.m.locked)"
+                    />
+                  </div>
+                </th>
+                <td
+                  v-for="cell in row.cells"
+                  :key="cell.col.id"
+                  :class="[
+                    'border-b border-l border-gray-100 p-0 text-center dark:border-gray-800',
+                    boardDropTarget === cell.col.id ? 'bg-primary-50 dark:bg-primary-950/40' : '',
+                  ]"
+                  @dragover="onTeamDragOver($event, cell.col.id)"
+                  @drop.prevent.stop="onTeamDrop(cell.col.id)"
+                >
+                  <div
+                    v-if="cell.here"
+                    :class="[
+                      'flex min-h-11 items-center justify-center gap-1 px-2 font-semibold',
+                      teamColor(cell.col.id).tint,
+                      teamColor(cell.col.id).text,
+                    ]"
+                    :title="cell.title"
+                  >
+                    <UIcon name="i-heroicons-map-pin-20-solid" class="size-4" aria-hidden="true" />
+                    {{ cell.text }}
+                    <span class="sr-only">{{ cell.title }}</span>
+                  </div>
+                  <button
+                    v-else
+                    type="button"
+                    :disabled="boardBusy"
+                    :title="cell.title"
+                    :aria-label="cell.title"
+                    class="group/cell flex min-h-11 w-full cursor-pointer items-center justify-center gap-0.5 px-2 transition-colors hover:bg-gray-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 disabled:cursor-wait dark:hover:bg-gray-800"
+                    @click="requestMove(row.m.studentId, group.team.id, cell.col.id)"
+                  >
+                    <span :class="cell.style.text">{{ cell.text }}</span>
+                    <UIcon
+                      v-if="cell.style !== MOVE_STYLE.same"
+                      :name="cell.style.icon"
+                      :class="['size-3.5', cell.style.text]"
+                      aria-hidden="true"
+                    />
+                    <UIcon
+                      name="i-heroicons-arrow-right-circle"
+                      class="ms-1 hidden size-4 text-gray-400 group-hover/cell:inline-block"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
+
+        <p v-if="workbenchTeams.length" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+          <span class="flex items-center gap-1">
+            <UIcon name="i-heroicons-map-pin-20-solid" class="size-3.5" /> On this project now
+          </span>
+          <span class="flex items-center gap-1 text-green-600 dark:text-green-400">
+            <UIcon name="i-heroicons-arrow-up" class="size-3.5" /> Higher pick
+          </span>
+          <span class="flex items-center gap-1 text-red-500 dark:text-red-400">
+            <UIcon name="i-heroicons-arrow-down" class="size-3.5" /> Lower pick
+          </span>
+          <span>— didn't pick it</span>
+          <span>Click a cell or drag a row to move someone. You confirm first.</span>
+        </p>
       </div>
 
       <div
@@ -3308,7 +3515,9 @@
               'rounded-lg border p-2.5 text-sm',
               isTeamLocked(team.id)
                 ? 'border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900/60'
-                : 'cursor-pointer border-gray-200 bg-white hover:border-primary-400 active:cursor-grabbing dark:border-gray-800 dark:bg-gray-900 dark:hover:border-primary-500',
+                : teamWarnings(team.id).length
+                  ? 'cursor-pointer border-amber-300 bg-white hover:border-primary-400 active:cursor-grabbing dark:border-amber-500/40 dark:bg-gray-900 dark:hover:border-primary-500'
+                  : 'cursor-pointer border-gray-200 bg-white hover:border-primary-400 active:cursor-grabbing dark:border-gray-800 dark:bg-gray-900 dark:hover:border-primary-500',
               boardDrag?.kind === 'team' && boardDrag.teamId === team.id ? 'opacity-40' : '',
               spotlightRanks
                 ? spotlightRanks.has(team.projectId)
@@ -3392,7 +3601,16 @@
                   />
                 </template>
               </div>
-              <ul class="space-y-1 text-xs">
+              <div
+                v-if="team.memberCount > 0"
+                class="flex h-1 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"
+                :title="pickMixTitle(team)"
+                role="img"
+                :aria-label="pickMixTitle(team)"
+              >
+                <span v-for="p in pickMix(team)" :key="p.key" :class="p.bar" :style="{ flexGrow: p.count }" />
+              </div>
+              <ul class="space-y-1 pt-0.5 text-xs">
                 <li
                   v-for="m in cardMembers(team.id, team.projectId)"
                   :key="m.id"
@@ -3404,7 +3622,7 @@
                       name="i-heroicons-lock-closed"
                       class="shrink-0 text-red-500"
                     />
-                    <span class="truncate text-gray-600 dark:text-gray-400">
+                    <span class="truncate text-gray-800 dark:text-gray-200">
                       {{ m.Student.firstName }} {{ m.Student.lastName[0] }}.
                     </span>
                     <UBadge
@@ -3426,14 +3644,12 @@
                       no bid
                     </UBadge>
                   </span>
-                  <UBadge
-                    :color="rankColor(boardRank(m.studentId, team.projectId))"
-                    variant="subtle"
-                    size="xs"
-                    class="shrink-0"
+                  <span
+                    :class="['shrink-0 tabular-nums', pickTone(boardRank(m.studentId, team.projectId))]"
+                    :title="`Their ${rankText(boardRank(m.studentId, team.projectId))} pick`"
                   >
-                    {{ rankText(boardRank(m.studentId, team.projectId)) }}
-                  </UBadge>
+                    {{ boardRank(m.studentId, team.projectId) ? ordinal(boardRank(m.studentId, team.projectId)!) : 'none' }}
+                  </span>
                 </li>
                 <li v-if="!team.memberCount" class="text-gray-500">No members yet</li>
                 <template v-else-if="only3200">
