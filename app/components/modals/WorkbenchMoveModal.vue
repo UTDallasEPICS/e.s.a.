@@ -1,9 +1,9 @@
 <script setup lang="ts">
   import ModalFooter from '~/components/modals/ModalFooter.vue'
 
-  // Confirms one Workbench move: who, from which project to which, what it does to
-  // their pick, and any rule the move would break. Warnings never block; the call
-  // is staff's.
+  // Asks before a Workbench move that breaks a rule: who, from which project to
+  // which, what it does to their pick, and the warnings. Warnings never block; the
+  // call is staff's. Moves that break no rule skip this and can be undone instead.
   const props = defineProps<{
     studentName: string
     fromName: string
@@ -29,7 +29,7 @@
 <template>
   <UModal
     :title="`Move ${props.studentName}?`"
-    description="Moves them now. You can move them back the same way."
+    description="This move breaks a rule. Check the warnings before moving them."
     :ui="{ footer: 'justify-end', description: 'sr-only' }"
     @close="emit('close', false)"
   >
@@ -61,23 +61,19 @@
           <span class="text-xs text-gray-500">{{ direction.text }}</span>
         </div>
 
-        <ul v-if="props.warnings.length" class="space-y-1 text-amber-600 dark:text-amber-400">
+        <ul class="space-y-1 text-amber-600 dark:text-amber-400">
           <li v-for="w in props.warnings" :key="w" class="flex items-start gap-1.5">
             <UIcon name="i-heroicons-exclamation-triangle" class="mt-0.5 shrink-0" />
             {{ w }}
           </li>
         </ul>
-        <p v-else class="flex items-center gap-1.5 text-gray-500">
-          <UIcon name="i-heroicons-check-circle" class="text-green-500" />
-          No rules broken by this move.
-        </p>
       </div>
     </template>
 
     <template #footer>
       <ModalFooter
         :confirm-label="`Move to ${props.toName}`"
-        :confirm-color="props.warnings.length ? 'neutral' : 'primary'"
+        confirm-color="neutral"
         @cancel="emit('close', false)"
         @confirm="emit('close', true)"
       />

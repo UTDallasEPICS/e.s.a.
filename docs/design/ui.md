@@ -919,9 +919,9 @@ back** clears it. Which teams are up is kept in the URL (`bench=`), so a refresh
 
 | Feature            | What it does                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------- |
-| Drag students      | Drag a student between Workbench teams. While dragging, each team shows that student's rank for it |
-| here · there       | With two teams up, each student shows their rank here and on the other team. On phones the badges drop below the name |
-| Compare / swap     | Click a student to see their major and full ranking. Click a student on another Workbench team to preview a swap: both students' rank before → after, plus warnings (team size, 3200 limits). Warnings never block; **Confirm swap** is staff's call |
+| Table              | One coloured column per project; students are rows, grouped by the project they're on. Each cell is their pick for that column: ↑ higher than now, ↓ lower, — not picked, pin = here now |
+| Move a student     | Click a cell, or drag the row onto a column (while dragging, each column shows their pick for it). Moves right away with a 10-second **Undo** notice. A move that breaks a rule (team size, 3200 range, a locked student) asks first; a lower pick alone doesn't |
+| Compare / swap     | Click a student's name to see their major and full ranking. Click a student on another Workbench team to preview a swap: both students' rank before → after, plus warnings (team size, 3200 limits). Warnings never block; **Confirm swap** is staff's call |
 | Spotlight          | With one student clicked, the teams they ranked move to the front of All teams in rank order with a "1st choice"-style badge, and the rest fade back |
 | Their preferences  | A bar at the top lists the clicked student's ranked choices; click one to bring that team up. × clears it |
 | Student padlock    | Locks or unlocks one student, 3200 or not (`POST /api/team-formation/lock`). Unlocking keeps them on the team. Locking the last open student locks the whole team, which then goes back to the grid as a project |

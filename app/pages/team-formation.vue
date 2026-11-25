@@ -1611,7 +1611,7 @@
   // own colour, used on its column header, its group of rows and the cell where a
   // student sits now. Every other cell is that student's pick for that column's
   // project, marked ↑ when it's a higher pick than where they are and ↓ when lower.
-  // Clicking a cell, or dragging a row onto a column, opens a confirm to move them.
+  // Clicking a cell, or dragging a row onto a column, moves them (see requestMove).
 
   // Spelled out in full so Tailwind keeps every class. Left out on purpose: red
   // and green (locked/unlocked, lower/higher pick), amber (warnings, 3rd pick) and
@@ -1735,16 +1735,24 @@
 
   const moveModal = overlay.create(WorkbenchMoveModal)
 
-  // Every Workbench move, click or drag, comes through here: show what it means
-  // for the student and which rules it breaks, then move only on confirm.
+  // Every Workbench move, click or drag, comes through here. A move that breaks no
+  // rule happens right away with an Undo; one that does asks first. A lower pick
+  // isn't a rule: the cell shows the pick, and the notice says what changed.
   async function requestMove(studentId: string, fromTeamId: string, toTeamId: string) {
     if (boardBusy.value || fromTeamId === toTeamId) return
     const from = teamById(fromTeamId)
     const to = teamById(toTeamId)
     if (!from || !to) return
+    if (ruleWarnings(studentId, from, to).length && !(await confirmMove(studentId, from, to))) return
+    // A row that's gone from under the dialog (say, the day changed) isn't moved.
+    if (boardBusy.value || !membershipOn(studentId, from.id)) return
+    await moveWithUndo(studentId, from, to)
+  }
+
+  function confirmMove(studentId: string, from: DayTeam, to: DayTeam) {
     const before = boardRank(studentId, from.projectId)
     const after = boardRank(studentId, to.projectId)
-    const ok = await moveModal.open({
+    return moveModal.open({
       studentName: studentName(studentId),
       fromName: from.projectName,
       toName: to.projectName,
@@ -1755,9 +1763,95 @@
       direction: moveDirection(before, after),
       warnings: moveWarnings(studentId, from, to),
     }).result
-    if (!ok) return
-    const moved = await moveStudentOnBoard(studentId, fromTeamId, toTeamId)
-    if (moved) comparePicks.value = comparePicks.value.filter((p) => p.studentId !== studentId)
+  }
+
+  function membershipOn(studentId: string, teamId: string) {
+    return membershipsForTeam(teamId).find((m) => m.studentId === studentId)
+  }
+
+  const toast = useToast()
+  // One open Undo notice per student, so an older one can't linger after a newer move.
+  const undoToasts = new Map<string, string | number>()
+  function closeUndoToast(studentId: string) {
+    const id = undoToasts.get(studentId)
+    if (id !== undefined) toast.remove(id)
+    undoToasts.delete(studentId)
+  }
+  function closeUndoToasts() {
+    for (const studentId of [...undoToasts.keys()]) closeUndoToast(studentId)
+  }
+  watch([semesterId, meetingDay], closeUndoToasts)
+  onBeforeUnmount(closeUndoToasts)
+
+  async function moveWithUndo(studentId: string, from: DayTeam, to: DayTeam) {
+    const before = boardRank(studentId, from.projectId)
+    const after = boardRank(studentId, to.projectId)
+    closeUndoToast(studentId)
+    if (!(await moveStudentOnBoard(studentId, from.id, to.id))) return
+    comparePicks.value = comparePicks.value.filter((p) => p.studentId !== studentId)
+    focusWorkbenchRow(studentId)
+
+    // Every placement gets a new membership id, so a match means nothing (another
+    // move, a lock, Generate, a restored version) has touched this one since.
+    const placed = membershipOn(studentId, to.id)
+    if (!placed) return
+    const fromWasLocked = isTeamLocked(from.id)
+    const style = moveStyle(before, after)
+    const { id } = toast.add({
+      title: `Moved ${studentName(studentId)} to ${to.projectName}`,
+      description: before || after ? `Their pick: ${pickText(before)} → ${pickText(after)}` : undefined,
+      icon: style.icon,
+      color: 'neutral',
+      ui: { icon: style.text },
+      duration: 10000,
+      actions: [
+        {
+          label: 'Undo',
+          icon: 'i-heroicons-arrow-uturn-left',
+          color: 'neutral',
+          variant: 'outline',
+          onClick: () => undoMove(studentId, from.id, to.id, placed.id, fromWasLocked),
+        },
+      ],
+    })
+    undoToasts.set(studentId, id)
+  }
+
+  async function undoMove(
+    studentId: string,
+    fromTeamId: string,
+    toTeamId: string,
+    placedId: string,
+    fromWasLocked: boolean
+  ) {
+    // Clicked while another move is saving: wait for it rather than dropping the click.
+    while (boardBusy.value) await new Promise((resolve) => setTimeout(resolve, 50))
+    closeUndoToast(studentId)
+    const from = teamById(fromTeamId)
+    const to = teamById(toTeamId)
+    const now = membershipOn(studentId, toTeamId)
+    if (!from || !to || now?.id !== placedId || (isTeamLocked(fromTeamId) && !fromWasLocked)) {
+      toast.add({
+        title: "Couldn't undo that move",
+        description: `The board has changed since ${firstName(studentId)} was moved.`,
+        color: 'warning',
+      })
+      return
+    }
+    if (!(await moveStudentOnBoard(studentId, toTeamId, fromTeamId))) return
+    comparePicks.value = comparePicks.value.filter((p) => p.studentId !== studentId)
+    focusWorkbenchRow(studentId)
+    toast.add({
+      title: `${studentName(studentId)} is back on ${from.projectName}`,
+      color: 'neutral',
+      duration: 3000,
+    })
+  }
+
+  // The clicked cell is gone after a move, so keyboard focus would fall back to the
+  // top of the page. Keep it on the student, wherever their row went.
+  function focusWorkbenchRow(studentId: string) {
+    nextTick(() => document.getElementById(`wb-${studentId}`)?.focus({ preventScroll: true }))
   }
 
   function firstName(studentId: string) {
@@ -1774,9 +1868,14 @@
   }
 
   function moveWarnings(studentId: string, from: DayTeam, to: DayTeam) {
-    const warnings: string[] = []
     const worse = worseOffWarning(studentId, from, to)
-    if (worse) warnings.push(worse)
+    const rules = ruleWarnings(studentId, from, to)
+    return worse ? [worse, ...rules] : rules
+  }
+
+  // Team size, the 3200 range, and moving someone staff locked in place.
+  function ruleWarnings(studentId: string, from: DayTeam, to: DayTeam) {
+    const warnings: string[] = []
     const toSize = membershipsForTeam(to.id).length + 1
     const fromSize = membershipsForTeam(from.id).length - 1
     if (toSize > config.max_team_size)
@@ -2196,7 +2295,7 @@
       <h2 class="flex items-center gap-1.5 text-lg font-semibold">
         3. Manage Teams
         <InfoTip
-          text="Bring teams up to the Workbench: each one becomes a coloured column, with its students grouped below. Click a cell (or drag a row onto a column) to move a student there. Click two names on different projects to try a swap. Nothing moves until you confirm."
+          text="Bring teams up to the Workbench: each one becomes a coloured column, with its students grouped below. Click a cell (or drag a row onto a column) to move a student there. It moves right away and you can undo it; a move that breaks a rule (team size, 3200s, a locked student) asks first. Click two names on different projects to try a swap."
         />
       </h2>
       <!-- Toolbar from the whiteboard sketch: 3200 view, versions, then ⚙. -->
@@ -3209,17 +3308,17 @@
              they're on. A cell is that student's pick for the column's project. -->
         <div
           v-if="workbenchTeams.length"
-          class="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+          class="relative overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
         >
           <table class="w-full border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
                 <th
                   scope="col"
-                  class="sticky left-0 z-20 min-w-44 border-b border-gray-200 bg-white px-3 py-2 text-left align-bottom font-medium dark:border-gray-800 dark:bg-gray-900"
+                  class="sticky left-0 z-20 border-b sm:min-w-44 border-gray-200 bg-white px-3 py-2 text-left align-bottom font-medium dark:border-gray-800 dark:bg-gray-900"
                 >
                   Student
-                  <span class="block text-xs font-normal text-gray-500">
+                  <span class="block text-xs font-normal text-gray-500 max-sm:hidden">
                     Each cell is their pick for that project
                   </span>
                 </th>
@@ -3375,8 +3474,9 @@
                       : 'bg-white dark:bg-gray-900',
                   ]"
                 >
-                  <div class="flex items-center gap-1">
+                  <div class="flex items-center gap-1 max-sm:w-36">
                     <button
+                      :id="`wb-${row.m.studentId}`"
                       type="button"
                       class="min-w-0 flex-1 cursor-pointer rounded text-left focus-visible:outline-2 focus-visible:outline-primary-500"
                       :aria-pressed="isPicked(row.m.studentId)"
@@ -3471,7 +3571,7 @@
             <UIcon name="i-heroicons-arrow-down" class="size-3.5" /> Lower pick
           </span>
           <span>— didn't pick it</span>
-          <span>Click a cell or drag a row to move someone. You confirm first.</span>
+          <span>Click a cell or drag a row to move someone. You can undo it.</span>
         </p>
       </div>
 
