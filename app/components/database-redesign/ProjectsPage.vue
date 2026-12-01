@@ -2,13 +2,13 @@
   /**
    * Purpose
    * Let staff find projects and manage semester details and rosters.
-   *
+   * 
    * Inputs
    * - Project records, team assignments, filters, and edits entered by the user.
-   *
+   * 
    * Outputs
    * - Project cards, expanded semester details, and updated records.
-   *
+   * 
    * Pseudocode
    * Apply the project filters → show a page of matching projects → open the chosen semester → apply validated edits.
    */
@@ -852,7 +852,7 @@
 <template>
   <div style="padding: 28px 32px">
     <div class="section-title-row">
-      <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: #1a3a1a">
+      <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: var(--primary, #1a3a1a)">
         Projects
       </h1>
       <div class="title-actions">
@@ -1086,7 +1086,7 @@
         <option value="all">All Partners</option>
         <option v-for="p in partners" :key="p.id" :value="p.id">{{ p.name }}</option>
       </select>
-      <span style="color: #5a6b52; font-size: 12px; margin-left: auto"
+      <span style="color: var(--muted-foreground, #5a6b52); font-size: 12px; margin-left: auto"
         >{{ filtered.length }} projects</span
       >
     </div>
@@ -1129,7 +1129,7 @@
         style="padding: 0; overflow: hidden; cursor: pointer"
         @click="openProject(pr.id, pr.semesters)"
       >
-        <div :class="{ 'new-project-heading': getProjectSemesterStatus(pr, expanded === pr.id ? currentSemester(pr.id, pr.semesters) : semFilter !== 'all' ? semFilter : latestProjectSemester(pr)) === 'New' }" style="padding: 14px 20px; display: flex; align-items: center; gap: 16px">
+        <div style="padding: 14px 20px; display: flex; align-items: center; gap: 16px">
           <div class="project-selection" @click.stop>
             <input
               v-model="selectedProjects"
@@ -1140,8 +1140,8 @@
           </div>
           <div style="flex: 1">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px">
-              <span style="font-weight: 700; font-size: 14px; color: #1a3a1a">
-                <span v-if="pr.projectNumber" class="mono" style="color: #c45c1a"
+              <span style="font-weight: 700; font-size: 14px; color: var(--primary, #1a3a1a)">
+                <span v-if="pr.projectNumber" class="mono" style="color: var(--accent, #c45c1a)"
                   >#{{ pr.projectNumber }}</span
                 >
                 {{ pr.name }}
@@ -1177,19 +1177,19 @@
                 Edit Project
               </button>
             </div>
-            <div style="font-size: 12px; color: #5a6b52">
+            <div style="font-size: 12px; color: var(--muted-foreground, #5a6b52)">
               {{ getPartnerById(pr.partnerId)?.name }} · {{ pr.description }}
             </div>
           </div>
           <div style="display: flex; gap: 20px; align-items: center">
             <div style="text-align: center">
-              <div class="mono" style="font-weight: 700; font-size: 18px; color: #c45c1a">
+              <div class="mono" style="font-weight: 700; font-size: 18px; color: var(--accent, #c45c1a)">
                 {{ pr.semesters.length }}
               </div>
-              <div style="font-size: 10.5px; color: #5a6b52">semesters</div>
+              <div style="font-size: 10.5px; color: var(--muted-foreground, #5a6b52)">semesters</div>
             </div>
 
-            <span style="color: #5a6b52; font-size: 18px">
+            <span style="color: var(--muted-foreground, #5a6b52); font-size: 18px">
               {{ expanded === pr.id ? '▲' : '▼' }}
             </span>
           </div>
@@ -1315,10 +1315,10 @@
                 width: 220px;
                 max-width: 100%;
                 padding: 10px 12px;
-                border: 1px solid #cbd5c0;
+                border: 1px solid var(--border, #cbd5c0);
                 border-radius: 8px;
-                background: #ffffff;
-                color: #1a3a1a;
+                background: var(--card, #ffffff);
+                color: var(--primary, #1a3a1a);
                 font-size: 13px;
                 font-weight: 600;
                 cursor: pointer;
@@ -1360,11 +1360,11 @@
               style="
                 width: 100%;
                 padding: 10px;
-                border: 1px solid #ddd;
+                border: 1px solid var(--border, #ddd);
                 border-radius: 6px;
                 margin-top: 6px;
-                background: #ffffff;
-                color: #1a3a1a;
+                background: var(--card, #ffffff);
+                color: var(--primary, #1a3a1a);
                 caret-color: #1a3a1a;
               "
             ></textarea>
@@ -1588,7 +1588,7 @@
         padding: 12px 4px;
       "
     >
-      <span style="font-size: 13px; color: #5a6b52">
+      <span style="font-size: 13px; color: var(--muted-foreground, #5a6b52)">
         <template v-if="filtered.length === 0"> No projects found </template>
         <template v-else>
           Showing
@@ -1616,14 +1616,3 @@
   </div>
 </template>
 
-<style scoped>
-.new-project-heading { background: color-mix(in srgb, #e98a40 14%, var(--card, #fff)); }
-.new-project-heading :is(button.secondary-button, button.pin-button) {
-  background: color-mix(in srgb, #e98a40 18%, var(--card, #fff));
-  border-color: color-mix(in srgb, #b85d20 38%, var(--border, #cdd8c5));
-  color: var(--foreground);
-}
-.new-project-heading :is(button.secondary-button, button.pin-button):is(:hover, .active, :focus-visible) {
-  background: color-mix(in srgb, #e98a40 32%, var(--card, #fff));
-}
-</style>

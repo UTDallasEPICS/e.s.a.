@@ -2,13 +2,13 @@
   /**
    * Purpose
    * Render the intake page part of the ESA interface.
-   *
+   * 
    * Inputs
    * - The component’s props, shared state, and any user actions it handles.
-   *
+   * 
    * Outputs
    * - Rendered controls or content, plus events exposed to the parent where applicable.
-   *
+   * 
    * Pseudocode
    * Read the inputs → prepare values for display → render the template → respond to user actions.
    */
@@ -143,11 +143,11 @@
       <div>
         <h1
           class="font-display"
-          style="font-size: 20px; font-weight: 700; color: #1a3a1a; margin-bottom: 4px"
+          style="font-size: 20px; font-weight: 700; color: var(--primary, #1a3a1a); margin-bottom: 4px"
         >
           Student Intake Form
         </h1>
-        <p style="font-size: 12.5px; color: #5a6b52">
+        <p style="font-size: 12.5px; color: var(--muted-foreground, #5a6b52)">
           Students fill out their project preferences, skills, and any notes for the semester.
         </p>
       </div>
@@ -157,7 +157,7 @@
           :style="{
             padding: '7px 16px',
             borderRadius: '6px',
-            border: '1px solid #cdd8c5',
+            border: '1px solid var(--border, #cdd8c5)',
             background: view === 'form' ? '#1a3a1a' : '#fff',
             color: view === 'form' ? '#fff' : '#1a3a1a',
             fontSize: '12.5px',
@@ -173,7 +173,7 @@
           :style="{
             padding: '7px 16px',
             borderRadius: '6px',
-            border: '1px solid #cdd8c5',
+            border: '1px solid var(--border, #cdd8c5)',
             background: view === 'submissions' ? '#1a3a1a' : '#fff',
             color: view === 'submissions' ? '#fff' : '#1a3a1a',
             fontSize: '12.5px',
@@ -210,11 +210,11 @@
         <div style="font-size: 40px; margin-bottom: 16px">✅</div>
         <h2
           class="font-display"
-          style="font-size: 18px; font-weight: 700; color: #1a3a1a; margin-bottom: 8px"
+          style="font-size: 18px; font-weight: 700; color: var(--primary, #1a3a1a); margin-bottom: 8px"
         >
           Submission Received
         </h2>
-        <p style="color: #5a6b52; font-size: 13px; margin-bottom: 24px">
+        <p style="color: var(--muted-foreground, #5a6b52); font-size: 13px; margin-bottom: 24px">
           Thanks! Your preferences and skills have been recorded for this semester.
         </p>
         <button
@@ -245,7 +245,7 @@
         <div class="stat-card" style="display: flex; flex-direction: column; gap: 14px">
           <div
             class="font-display"
-            style="font-weight: 700; font-size: 14px; color: #1a3a1a; margin-bottom: 2px"
+            style="font-weight: 700; font-size: 14px; color: var(--primary, #1a3a1a); margin-bottom: 2px"
           >
             Your Information
           </div>
@@ -256,7 +256,7 @@
                   display: block;
                   font-size: 11.5px;
                   font-weight: 600;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                   margin-bottom: 5px;
                   text-transform: uppercase;
                   letter-spacing: 0.05em;
@@ -272,11 +272,11 @@
                   width: 100%;
                   padding: 8px 11px;
                   border-radius: 6px;
-                  border: 1px solid #cdd8c5;
+                  border: 1px solid var(--border, #cdd8c5);
                   font-size: 13px;
                   font-family: Inter;
-                  background: #fafaf8;
-                  color: #1a1200;
+                  background: var(--secondary, #fafaf8);
+                  color: var(--foreground, #1a1200);
                 "
               />
             </div>
@@ -286,7 +286,7 @@
                   display: block;
                   font-size: 11.5px;
                   font-weight: 600;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                   margin-bottom: 5px;
                   text-transform: uppercase;
                   letter-spacing: 0.05em;
@@ -302,11 +302,11 @@
                   width: 100%;
                   padding: 8px 11px;
                   border-radius: 6px;
-                  border: 1px solid #cdd8c5;
+                  border: 1px solid var(--border, #cdd8c5);
                   font-size: 13px;
                   font-family: Inter;
-                  background: #fafaf8;
-                  color: #1a1200;
+                  background: var(--secondary, #fafaf8);
+                  color: var(--foreground, #1a1200);
                 "
               />
             </div>
@@ -317,21 +317,21 @@
         <div class="stat-card">
           <div
             class="font-display"
-            style="font-weight: 700; font-size: 14px; color: #1a3a1a; margin-bottom: 4px"
+            style="font-weight: 700; font-size: 14px; color: var(--primary, #1a3a1a); margin-bottom: 4px"
           >
             Project Preferences
           </div>
-          <p style="font-size: 12px; color: #5a6b52; margin-bottom: 14px">
+          <p style="font-size: 12px; color: var(--muted-foreground, #5a6b52); margin-bottom: 14px">
             Rank up to {{ maxRank }} projects using 1 (most preferred) to {{ maxRank }}. Leave
             unranked to skip a project.
           </p>
-          <div style="border-radius: 6px; overflow: hidden; border: 1px solid #cdd8c5">
+          <div style="border-radius: 6px; overflow: hidden; border: 1px solid var(--border, #cdd8c5)">
             <div
               style="
                 display: grid;
                 grid-template-columns: 1fr auto;
                 padding: 7px 14px;
-                background: #e8ede4;
+                background: var(--secondary, #e8ede4);
               "
             >
               <span
@@ -340,7 +340,7 @@
                   font-weight: 700;
                   text-transform: uppercase;
                   letter-spacing: 0.06em;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                 "
                 >Project</span
               >
@@ -350,7 +350,7 @@
                   font-weight: 700;
                   text-transform: uppercase;
                   letter-spacing: 0.06em;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                 "
                 >Rank</span
               >
@@ -368,8 +368,8 @@
               }"
             >
               <div>
-                <div style="font-weight: 600; font-size: 13px; color: #1a3a1a">{{ pr.name }}</div>
-                <div style="font-size: 11.5px; color: #5a6b52">
+                <div style="font-weight: 600; font-size: 13px; color: var(--primary, #1a3a1a)">{{ pr.name }}</div>
+                <div style="font-size: 11.5px; color: var(--muted-foreground, #5a6b52)">
                   {{ getPartnerById(pr.partnerId)?.name }} · {{ pr.description.slice(0, 60) }}…
                 </div>
               </div>
@@ -422,11 +422,11 @@
           <div>
             <div
               class="font-display"
-              style="font-weight: 700; font-size: 14px; color: #1a3a1a; margin-bottom: 4px"
+              style="font-weight: 700; font-size: 14px; color: var(--primary, #1a3a1a); margin-bottom: 4px"
             >
               Top 3 Skills
             </div>
-            <p style="font-size: 12px; color: #5a6b52">
+            <p style="font-size: 12px; color: var(--muted-foreground, #5a6b52)">
               List the three skills most relevant to your EPICS work (e.g. React, Python, CAD, UX
               Design).
             </p>
@@ -438,7 +438,7 @@
                   display: block;
                   font-size: 11.5px;
                   font-weight: 600;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                   margin-bottom: 5px;
                   text-transform: uppercase;
                   letter-spacing: 0.05em;
@@ -454,11 +454,11 @@
                   width: 100%;
                   padding: 8px 11px;
                   border-radius: 6px;
-                  border: 1px solid #cdd8c5;
+                  border: 1px solid var(--border, #cdd8c5);
                   font-size: 13px;
                   font-family: Inter;
-                  background: #fafaf8;
-                  color: #1a1200;
+                  background: var(--secondary, #fafaf8);
+                  color: var(--foreground, #1a1200);
                 "
               />
             </div>
@@ -468,7 +468,7 @@
                   display: block;
                   font-size: 11.5px;
                   font-weight: 600;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                   margin-bottom: 5px;
                   text-transform: uppercase;
                   letter-spacing: 0.05em;
@@ -484,11 +484,11 @@
                   width: 100%;
                   padding: 8px 11px;
                   border-radius: 6px;
-                  border: 1px solid #cdd8c5;
+                  border: 1px solid var(--border, #cdd8c5);
                   font-size: 13px;
                   font-family: Inter;
-                  background: #fafaf8;
-                  color: #1a1200;
+                  background: var(--secondary, #fafaf8);
+                  color: var(--foreground, #1a1200);
                 "
               />
             </div>
@@ -498,7 +498,7 @@
                   display: block;
                   font-size: 11.5px;
                   font-weight: 600;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                   margin-bottom: 5px;
                   text-transform: uppercase;
                   letter-spacing: 0.05em;
@@ -513,11 +513,11 @@
                   width: 100%;
                   padding: 8px 11px;
                   border-radius: 6px;
-                  border: 1px solid #cdd8c5;
+                  border: 1px solid var(--border, #cdd8c5);
                   font-size: 13px;
                   font-family: Inter;
-                  background: #fafaf8;
-                  color: #1a1200;
+                  background: var(--secondary, #fafaf8);
+                  color: var(--foreground, #1a1200);
                 "
               />
             </div>
@@ -528,11 +528,11 @@
         <div class="stat-card">
           <div
             class="font-display"
-            style="font-weight: 700; font-size: 14px; color: #1a3a1a; margin-bottom: 4px"
+            style="font-weight: 700; font-size: 14px; color: var(--primary, #1a3a1a); margin-bottom: 4px"
           >
             Additional Notes
           </div>
-          <p style="font-size: 12px; color: #5a6b52; margin-bottom: 12px">
+          <p style="font-size: 12px; color: var(--muted-foreground, #5a6b52); margin-bottom: 12px">
             Anything else you'd like Andrea to know — scheduling constraints, past experience,
             interests, or questions.
           </p>
@@ -544,11 +544,11 @@
               width: 100%;
               padding: 10px 12px;
               border-radius: 6px;
-              border: 1px solid #cdd8c5;
+              border: 1px solid var(--border, #cdd8c5);
               font-size: 13px;
               font-family: Inter;
-              background: #fafaf8;
-              color: #1a1200;
+              background: var(--secondary, #fafaf8);
+              color: var(--foreground, #1a1200);
               resize: vertical;
               line-height: 1.6;
             "
@@ -578,8 +578,8 @@
             style="
               padding: 10px 18px;
               background: none;
-              color: #5a6b52;
-              border: 1px solid #cdd8c5;
+              color: var(--muted-foreground, #5a6b52);
+              border: 1px solid var(--border, #cdd8c5);
               border-radius: 6px;
               font-size: 13px;
               cursor: pointer;
@@ -597,7 +597,7 @@
       <div
         v-if="entries.length === 0"
         class="stat-card"
-        style="max-width: 480px; text-align: center; padding: 40px 32px; color: #5a6b52"
+        style="max-width: 480px; text-align: center; padding: 40px 32px; color: var(--muted-foreground, #5a6b52)"
       >
         <div style="font-size: 32px; margin-bottom: 12px">📭</div>
         <p style="font-size: 13px">
@@ -615,8 +615,8 @@
             "
           >
             <div>
-              <div style="font-weight: 700; font-size: 15px; color: #1a3a1a">{{ entry.name }}</div>
-              <div style="font-size: 12px; color: #5a6b52">
+              <div style="font-weight: 700; font-size: 15px; color: var(--primary, #1a3a1a)">{{ entry.name }}</div>
+              <div style="font-size: 12px; color: var(--muted-foreground, #5a6b52)">
                 {{ entry.email }} · Submitted {{ entry.submittedAt }}
               </div>
             </div>
@@ -630,7 +630,7 @@
                   font-weight: 700;
                   text-transform: uppercase;
                   letter-spacing: 0.06em;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                   margin-bottom: 8px;
                 "
               >
@@ -638,7 +638,7 @@
               </div>
               <span
                 v-if="entry.projectRankings.length === 0"
-                style="font-size: 12px; color: #5a6b52"
+                style="font-size: 12px; color: var(--muted-foreground, #5a6b52)"
                 >No rankings provided</span
               >
               <div
@@ -674,7 +674,7 @@
                   font-weight: 700;
                   text-transform: uppercase;
                   letter-spacing: 0.06em;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                   margin-bottom: 8px;
                 "
               >
@@ -697,16 +697,16 @@
                   font-weight: 700;
                   text-transform: uppercase;
                   letter-spacing: 0.06em;
-                  color: #5a6b52;
+                  color: var(--muted-foreground, #5a6b52);
                   margin-bottom: 8px;
                 "
               >
                 Notes
               </div>
-              <p v-if="entry.notes" style="font-size: 12.5px; color: #1a3a1a; line-height: 1.6">
+              <p v-if="entry.notes" style="font-size: 12.5px; color: var(--primary, #1a3a1a); line-height: 1.6">
                 {{ entry.notes }}
               </p>
-              <span v-else style="font-size: 12.5px; color: #5a6b52; font-style: italic">None</span>
+              <span v-else style="font-size: 12.5px; color: var(--muted-foreground, #5a6b52); font-style: italic">None</span>
             </div>
           </div>
         </div>

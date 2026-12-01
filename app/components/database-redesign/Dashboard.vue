@@ -2,13 +2,13 @@
   /**
    * Purpose
    * Show enrollment and project totals, and let users ask questions about ESA data.
-   *
+   * 
    * Inputs
    * - Selected semester, roster records, pinned items, and the user’s search text.
-   *
+   * 
    * Outputs
    * - Dashboard cards, project rows, and AI results or a message explaining why a request failed.
-   *
+   * 
    * Pseudocode
    * Read the selected semester → count matching records → when a question is submitted, request a report → render the result.
    */
@@ -116,7 +116,7 @@
   type Project = (typeof projects)[number]
 
   // Use defineProps to initialize props.
-  const props = defineProps<{ pinnedItems: PinnedItem[]; assistantOnly?: boolean }>()
+  const props = defineProps<{ pinnedItems: PinnedItem[]; assistantOnly?: boolean; chartText?: string; chartGrid?: string }>()
   // Use defineEmits to initialize emit.
   const emit = defineEmits<{
     navigate: [page: string]
@@ -516,20 +516,24 @@
     const response = aiV1Response.value
     // Check whether response?.plot before running this branch.
     if (response?.plot)
-      // Pass { responsive: true, maintainAspectRatio: false, scales: { x: { min: response.axisLabels?.xMin, max:  back to the caller.
+      // Use the same theme colors for numeric plot labels and grid lines.
       return {
         responsive: true,
         maintainAspectRatio: false,
         scales: {
           x: {
             min: response.axisLabels?.xMin,
+            ticks: { color: props.chartText },
+            grid: { color: props.chartGrid },
             max: response.axisLabels?.xMax,
-            title: { display: true, text: customXLabel.value || response.plot.xLabel },
+            title: { color: props.chartText, display: true, text: customXLabel.value || response.plot.xLabel },
           },
           y: {
             min: response.axisLabels?.yMin,
+            ticks: { color: props.chartText },
+            grid: { color: props.chartGrid },
             max: response.axisLabels?.yMax,
-            title: { display: true, text: customYLabel.value || response.plot.yLabel },
+            title: { color: props.chartText, display: true, text: customYLabel.value || response.plot.yLabel },
           },
         },
         plugins: { legend: { display: false } },
@@ -555,14 +559,14 @@
       // Update options.scales.x with the value on the right.
       options.scales.x = {
         ...options.scales.x,
-        title: { display: true, text: customXLabel.value || xDefault || '' },
+        title: { color: props.chartText, display: true, text: customXLabel.value || xDefault || '' },
       }
       // Update options.scales.y with the value on the right.
       options.scales.y = {
         ...options.scales.y,
         min: response?.axisLabels?.yMin,
         max: response?.axisLabels?.yMax,
-        title: { display: true, text: customYLabel.value || yDefault || '' },
+        title: { color: props.chartText, display: true, text: customYLabel.value || yDefault || '' },
       }
       // Check whether horizontal before running this branch.
       if (horizontal)
@@ -676,7 +680,7 @@
       animation: { duration: 500 },
       indexAxis: type === 'horizontalBar' ? 'y' : 'x',
       plugins: {
-        legend: { display: showLegend, position: 'right' },
+        legend: { display: showLegend, position: 'right', labels: { color: props.chartText } },
         tooltip: {
           backgroundColor: '#1f2937',
           titleColor: '#ffffff',
@@ -696,10 +700,10 @@
     }
     // Check whether type === 'radar' || type === 'polarArea' before running this branch.
     if (type === 'radar' || type === 'polarArea') {
-      // Pass { ...base, scales: { r: { beginAtZero: true } }, } as unknown as ChartOptions<ChartJsType> back to the caller.
+      // Pass { ...base, scales: { r: { beginAtZero: true, ticks: { color: props.chartText, showLabelBackdrop: false }, pointLabels: { color: props.chartText }, grid: { color: props.chartGrid } } }, } as unknown as ChartOptions<ChartJsType> back to the caller.
       return {
         ...base,
-        scales: { r: { beginAtZero: true } },
+        scales: { r: { beginAtZero: true, ticks: { color: props.chartText, showLabelBackdrop: false }, pointLabels: { color: props.chartText }, grid: { color: props.chartGrid } } },
       } as unknown as ChartOptions<ChartJsType>
     }
     // Check whether type === 'scatter' || type === 'bubble' before running this branch.
@@ -710,10 +714,9 @@
         scales: {
           x: {
             type: 'linear',
-            ticks: { callback: (index: number) => labels[index] ?? '' },
-            grid: { color: '#edf0f2' },
+            ticks: { color: props.chartText, callback: (index: number) => labels[index] ?? '' }, grid: { color: props.chartGrid },
           },
-          y: { beginAtZero: true, grid: { color: '#edf0f2' } },
+          y: { beginAtZero: true, ticks: { color: props.chartText }, grid: { color: props.chartGrid } },
         },
       } as unknown as ChartOptions<ChartJsType>
     }
@@ -724,12 +727,12 @@
     // Define scales for the steps below.
     const scales = isHorizontal
       ? {
-          x: { beginAtZero: true, stacked: isStacked, grid: { color: '#edf0f2' } },
-          y: { stacked: isStacked, grid: { display: false } },
+          x: { beginAtZero: true, stacked: isStacked, ticks: { color: props.chartText }, grid: { color: props.chartGrid } },
+          y: { stacked: isStacked, ticks: { color: props.chartText }, grid: { display: false } },
         }
       : {
-          x: { stacked: isStacked, grid: { display: false } },
-          y: { beginAtZero: true, stacked: isStacked, grid: { color: '#edf0f2' } },
+          x: { stacked: isStacked, ticks: { color: props.chartText }, grid: { display: false } },
+          y: { beginAtZero: true, stacked: isStacked, ticks: { color: props.chartText }, grid: { color: props.chartGrid } },
         }
     // Pass { ...base, scales } as unknown as ChartOptions<ChartJsType> back to the caller.
     return { ...base, scales } as unknown as ChartOptions<ChartJsType>
@@ -1562,8 +1565,8 @@
         @click="toggleAIMode"
         :aria-pressed="aiMode"
         :style="{
-          background: aiMode ? '#075b91' : '#e5e7eb',
-          color: aiMode ? '#ffffff' : '#374151',
+          background: aiMode ? '#075b91' : 'var(--secondary)',
+          color: aiMode ? '#ffffff' : 'var(--foreground, #374151)',
           border: 'none',
           borderRadius: '20px',
           padding: '8px 14px',
@@ -1582,14 +1585,14 @@
       style="
         margin-bottom: 24px;
         padding: 20px;
-        border: 1px solid #ddd;
+        border: 1px solid var(--border, #ddd);
         border-radius: 10px;
-        background: white;
+        background: var(--card, white);
       "
     >
       <p v-if="aiLoading" role="status">{{ slowSearch ? 'Still checking this request. The AI service is taking longer than usual...' : 'Checking ESA records...' }}</p>
 
-      <p v-else-if="aiError" style="color: #b91c1c">
+      <p v-else-if="aiError" style="color: var(--report-error, #b91c1c)">
         {{ aiError }}
         <a v-if="needsSignIn" href="/auth" class="secondary-button" style="display:inline-block;margin-left:8px" @click="saveSignInDraft">Sign in to ESA</a>
       </p>
@@ -1606,25 +1609,25 @@
             @click="printResult"
             style="
               padding: 8px 14px;
-              border: 1px solid #cbd5e1;
+              border: 1px solid var(--border, #cbd5e1);
               border-radius: 8px;
               cursor: pointer;
-              color: #075b91;
-              background: white;
+              color: var(--report-link, #075b91);
+              background: var(--card, white);
             "
           >
             {{ printing ? 'Opening print preview…' : 'Print result' }}
           </button>
         </div>
         <p v-if="printError" data-no-print role="alert">{{ printError }}</p>
-        <p style="font-size: 13px; color: #475569; margin-bottom: 12px">{{ resultQuestion }}</p>
+        <p style="font-size: 13px; color: var(--muted-foreground, #475569); margin-bottom: 12px">{{ resultQuestion }}</p>
         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 24px">
           <div>
             <h3 style="font-size: 19px; font-weight: 650; color: #1e293b; margin: 0">
               AI Insights
             </h3>
 
-            <p style="font-size: 13px; color: #64748b; margin: 5px 0 0">
+            <p style="font-size: 13px; color: var(--muted-foreground, #64748b); margin: 5px 0 0">
               {{
                 aiV1Response
                   ? aiV1StatusLabel
@@ -1648,14 +1651,14 @@
             role="status"
             :style="{
               padding: '14px 18px',
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--border, #e2e8f0)',
               borderRadius: '10px',
-              background: aiV1Response.status === 'answer' ? '#f0f9ff' : '#f8fafc',
+              background: aiV1Response.status === 'answer' ? 'var(--report-surface, #f0f9ff)' : 'var(--secondary, #f8fafc)',
               color:
                 aiV1Response.status === 'privacy_restricted' ||
                 aiV1Response.status === 'execution_error'
-                  ? '#9f1239'
-                  : '#334155',
+                  ? 'var(--report-error, #9f1239)'
+                  : 'var(--foreground, #334155)',
               marginBottom: '18px',
             }"
           >
@@ -1671,17 +1674,17 @@
             style="
               padding: 28px;
               text-align: center;
-              background: #ffffff;
-              border: 1px solid #e2e8e5;
+              background: var(--card, #ffffff);
+              border: 1px solid var(--border, #e2e8e5);
               border-radius: 16px;
               margin-bottom: 24px;
               box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
             "
           >
-            <div style="font-size: 40px; font-weight: 700; color: #075b91">
+            <div style="font-size: 40px; font-weight: 700; color: var(--report-link, #075b91)">
               {{ aiV1Response.summary.value.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}{{ aiV1Response.summary.unit === 'percent' ? '%' : '' }}
             </div>
-            <p style="margin: 8px 0 0; color: #64748b">
+            <p style="margin: 8px 0 0; color: var(--muted-foreground, #64748b)">
               {{ aiV1Response.summary.label }}
             </p>
           </div>
@@ -1694,7 +1697,7 @@
               <label>X-axis title <input v-model="customXLabel" maxlength="80" aria-label="X-axis title" class="search-input" /></label>
               <label>Y-axis title <input v-model="customYLabel" maxlength="80" aria-label="Y-axis title" class="search-input" /></label>
             </div>
-            <p style="font-size:12px;color:#64748b">To change the data, ask naturally, such as “use majors for x and student count for y.”</p>
+            <p style="font-size:12px;color: var(--muted-foreground, #64748b)">To change the data, ask naturally, such as “use majors for x and student count for y.”</p>
           </details>
           <ClientOnly v-if="aiV1Response.chart || aiV1Response.plot">
             <div :style="aiAnalyticsChartStyle" style="max-width: 100%; margin: 8px 0 24px">
@@ -1714,10 +1717,10 @@
               width: 100%;
               min-width: 0;
               overflow-x: auto;
-              border: 1px solid #e2e8f0;
+              border: 1px solid var(--border, #e2e8f0);
               border-radius: 14px;
               margin: 20px 0 24px;
-              background: #ffffff;
+              background: var(--card, #ffffff);
             "
           >
             <table
@@ -1729,7 +1732,7 @@
               "
             >
               <thead>
-                <tr style="background: #f8fafc">
+                <tr style="background: var(--secondary, #f8fafc)">
                   <th
                     v-for="column in aiV1Response.result.columns"
                     :key="column.key"
@@ -1739,7 +1742,7 @@
                           ? 'right'
                           : 'left',
                       padding: '16px 20px',
-                      color: '#475569',
+                      color: 'var(--muted-foreground, #475569)',
                       fontWeight: 600,
                       borderBottom: '1px solid #e2e8f0',
                       whiteSpace: 'normal',
@@ -1754,7 +1757,7 @@
                 <tr
                   v-for="(row, rowIndex) in aiV1Response.result.rows"
                   :key="row.key"
-                  :style="{ background: rowIndex % 2 === 0 ? '#ffffff' : '#f8fafc' }"
+                  :style="{ background: rowIndex % 2 === 0 ? 'var(--card, #ffffff)' : 'var(--secondary, #f8fafc)' }"
                 >
                   <td
                     v-for="column in aiV1Response.result.columns"
@@ -1763,8 +1766,8 @@
                       padding: '16px 20px',
                       color:
                         column.role === 'metric' || column.role === 'calculation'
-                          ? '#075b91'
-                          : '#334155',
+                          ? 'var(--report-link)'
+                          : 'var(--foreground, #334155)',
                       fontWeight:
                         column.role === 'metric' || column.role === 'calculation' ? 700 : 500,
                       textAlign:
@@ -1777,7 +1780,7 @@
                   >
                     <template v-if="contentReferences(row, column.key).length">
                       <span v-if="['comments','notes','description','skills'].includes(column.key)">{{ formatV1Value(column,row.values[column.key]) }}</span>
-                      <a v-for="reference in contentReferences(row, column.key)" :key="reference.type + reference.id + reference.semesterId" :href="contentHref(reference)" :target="reference.type === 'external' ? '_blank' : undefined" rel="noopener noreferrer" style="display:block;color:#075b91;text-decoration:underline">{{ reference.label }}<span v-if="contentReferences(row, column.key).length > 1"> — {{ getSemesterLabel(reference.semesterId ?? '') }}</span></a>
+                      <a v-for="reference in contentReferences(row, column.key)" :key="reference.type + reference.id + reference.semesterId" :href="contentHref(reference)" :target="reference.type === 'external' ? '_blank' : undefined" rel="noopener noreferrer" style="display:block;color: var(--report-link, #075b91);text-decoration:underline">{{ reference.label }}<span v-if="contentReferences(row, column.key).length > 1"> — {{ getSemesterLabel(reference.semesterId ?? '') }}</span></a>
                     </template>
                     <template v-else>{{ formatV1Value(column, row.values[column.key]) }}</template>
                   </td>
@@ -1790,7 +1793,7 @@
             v-if="
               aiV1Response.result && (!aiV1Response.result.complete || aiV1Response.result.hasMore)
             "
-            style="margin: 12px 0 20px; font-size: 13px; color: #92400e"
+            style="margin: 12px 0 20px; font-size: 13px; color: var(--report-warning, #92400e)"
           >
             Results are limited: showing {{ aiV1Response.result.rows.length }}
             {{ aiV1Response.result.kind === 'aggregate' ? 'groups' : 'records' }} (limit
@@ -1818,18 +1821,18 @@
           </details>
           <p
             v-if="aiV1Response.result"
-            style="margin: 12px 0 20px; font-size: 12px; color: #64748b"
+            style="margin: 12px 0 20px; font-size: 12px; color: var(--muted-foreground, #64748b)"
           >
             Source: ESA database - {{ aiV1Response.result.model }} records.
           </p>
         </section>
 
         <div v-if="!aiV1Response && aiResultOperation === 'search_projects'">
-          <p style="color: #4b5563; margin-bottom: 16px">
+          <p style="color: var(--muted-foreground, #4b5563); margin-bottom: 16px">
             {{ aiProjects.length }} matching projects displayed
           </p>
 
-          <p v-if="aiProjects.length === 0" style="color: #4b5563">No matching projects found.</p>
+          <p v-if="aiProjects.length === 0" style="color: var(--muted-foreground, #4b5563)">No matching projects found.</p>
 
           <div
             style="
@@ -1843,9 +1846,9 @@
               :key="project.id"
               style="
                 padding: 18px;
-                border: 1px solid #e2e8f0;
+                border: 1px solid var(--border, #e2e8f0);
                 border-radius: 12px;
-                background: #f8fafc;
+                background: var(--secondary, #f8fafc);
                 display: flex;
                 flex-direction: column;
                 gap: 12px;
@@ -1855,7 +1858,7 @@
                 {{ project.name }}
               </h4>
 
-              <p v-if="project.description" style="color: #64748b; font-size: 13px; margin: 0">
+              <p v-if="project.description" style="color: var(--muted-foreground, #64748b); font-size: 13px; margin: 0">
                 {{ project.description }}
               </p>
 
@@ -1876,7 +1879,7 @@
                 <span
                   style="
                     background: #e2e8f0;
-                    color: #334155;
+                    color: var(--foreground, #334155);
                     padding: 5px 10px;
                     border-radius: 20px;
                     font-size: 12px;
@@ -1899,17 +1902,17 @@
             style="
               padding: 28px;
               text-align: center;
-              background: #ffffff;
-              border: 1px solid #e2e8e5;
+              background: var(--card, #ffffff);
+              border: 1px solid var(--border, #e2e8e5);
               border-radius: 16px;
               margin-bottom: 24px;
               box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
             "
           >
-            <div style="font-size: 40px; font-weight: 700; color: #075b91">
+            <div style="font-size: 40px; font-weight: 700; color: var(--report-link, #075b91)">
               {{ aiAnalyticsSummary.value.toLocaleString() }}
             </div>
-            <p style="margin: 8px 0 0; color: #64748b">
+            <p style="margin: 8px 0 0; color: var(--muted-foreground, #64748b)">
               {{ aiAnalyticsSummary.label }}
             </p>
           </div>
@@ -1918,10 +1921,10 @@
             v-else-if="aiAnalyticsRows.length === 0"
             style="
               padding: 20px 24px;
-              border: 1px solid #e2e8f0;
+              border: 1px solid var(--border, #e2e8f0);
               border-radius: 12px;
-              background: #f8fafc;
-              color: #475569;
+              background: var(--secondary, #f8fafc);
+              color: var(--muted-foreground, #475569);
               margin-bottom: 20px;
             "
           >
@@ -1950,10 +1953,10 @@
               width: 100%;
               min-width: 0;
               overflow-x: auto;
-              border: 1px solid #e2e8f0;
+              border: 1px solid var(--border, #e2e8f0);
               border-radius: 14px;
               margin: 20px 0 24px;
-              background: #ffffff;
+              background: var(--card, #ffffff);
             "
           >
             <table
@@ -1965,14 +1968,14 @@
               "
             >
               <thead>
-                <tr style="background: #f8fafc">
+                <tr style="background: var(--secondary, #f8fafc)">
                   <th
                     v-for="column in aiAnalyticsColumns"
                     :key="column.key"
                     :style="{
                       textAlign: column.kind === 'metric' ? 'right' : 'left',
                       padding: '16px 20px',
-                      color: '#475569',
+                      color: 'var(--muted-foreground, #475569)',
                       fontWeight: 600,
                       borderBottom: '1px solid #e2e8f0',
                       whiteSpace: 'nowrap',
@@ -1986,14 +1989,14 @@
                 <tr
                   v-for="(row, rowIndex) in aiAnalyticsRows"
                   :key="rowIndex"
-                  :style="{ background: rowIndex % 2 === 0 ? '#ffffff' : '#f8fafc' }"
+                  :style="{ background: rowIndex % 2 === 0 ? 'var(--card, #ffffff)' : 'var(--secondary, #f8fafc)' }"
                 >
                   <td
                     v-for="column in aiAnalyticsColumns"
                     :key="`${rowIndex}-${column.key}`"
                     :style="{
                       padding: '16px 20px',
-                      color: column.kind === 'metric' ? '#075b91' : '#334155',
+                      color: column.kind === 'metric' ? 'var(--report-link)' : 'var(--foreground, #334155)',
                       fontWeight: column.kind === 'metric' ? 700 : 500,
                       textAlign: column.kind === 'metric' ? 'right' : 'left',
                       borderBottom: '1px solid #f1f5f9',
@@ -2008,7 +2011,7 @@
             </table>
           </div>
 
-          <p style="margin: 12px 0 20px; font-size: 12px; color: #64748b">
+          <p style="margin: 12px 0 20px; font-size: 12px; color: var(--muted-foreground, #64748b)">
             Source: ESA database - {{ aiAnalyticsLabel }}.
           </p>
         </section>
@@ -2018,8 +2021,8 @@
           style="
             padding: 28px;
             text-align: center;
-            background: #ffffff;
-            border: 1px solid #e2e8e5;
+            background: var(--card, #ffffff);
+            border: 1px solid var(--border, #e2e8e5);
             border-radius: 16px;
             margin-bottom: 24px;
             box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
@@ -2027,7 +2030,7 @@
         >
           <div
             v-if="aiStudentCount !== null"
-            style="font-size: 40px; font-weight: 700; color: #1a3a1a"
+            style="font-size: 40px; font-weight: 700; color: var(--primary, #1a3a1a)"
           >
             {{ aiStudentCount }}
           </div>
@@ -2042,7 +2045,7 @@
           style="
             font-size: 48px;
             font-weight: 700;
-            color: #075b91;
+            color: var(--report-link, #075b91);
             letter-spacing: -1.5px;
             line-height: 1.2;
           "
@@ -2052,7 +2055,7 @@
             style="
               font-size: 48px;
               font-weight: 700;
-              color: #075b91;
+              color: var(--report-link, #075b91);
               letter-spacing: -1.5px;
               line-height: 1.2;
             "
@@ -2098,23 +2101,23 @@
         <div
           v-if="!aiV1Response && aiResults.length > 0"
           style="
-            border: 1px solid #e2e8f0;
+            border: 1px solid var(--border, #e2e8f0);
             border-radius: 14px;
             overflow: hidden;
             margin-top: 24px;
-            background: #ffffff;
+            background: var(--card, #ffffff);
           "
         >
           <table style="width: 100%; border-collapse: collapse; font-size: 14px">
             <thead>
-              <tr style="background: #f8fafc">
+              <tr style="background: var(--secondary, #f8fafc)">
                 <th
                   style="
                     text-align: left;
                     padding: 16px 20px;
-                    color: #475569;
+                    color: var(--muted-foreground, #475569);
                     font-weight: 600;
-                    border-bottom: 1px solid #e2e8f0;
+                    border-bottom: 1px solid var(--border, #e2e8f0);
                   "
                 >
                   {{ aiResultOperation === 'student_count_by_year' ? 'Year' : 'Major' }}
@@ -2124,9 +2127,9 @@
                   style="
                     text-align: right;
                     padding: 16px 20px;
-                    color: #475569;
+                    color: var(--muted-foreground, #475569);
                     font-weight: 600;
-                    border-bottom: 1px solid #e2e8f0;
+                    border-bottom: 1px solid var(--border, #e2e8f0);
                   "
                 >
                   Students
@@ -2139,15 +2142,15 @@
                 v-for="(item, index) in aiResults"
                 :key="item.label"
                 :style="{
-                  background: index % 2 === 0 ? '#ffffff' : '#f8fafc',
+                  background: index % 2 === 0 ? 'var(--card, #ffffff)' : 'var(--secondary, #f8fafc)',
                 }"
               >
                 <td
                   style="
                     padding: 16px 20px;
-                    color: #334155;
+                    color: var(--foreground, #334155);
                     font-weight: 500;
-                    border-bottom: 1px solid #f1f5f9;
+                    border-bottom: 1px solid var(--border, #f1f5f9);
                   "
                 >
                   {{ item.label }}
@@ -2157,9 +2160,9 @@
                   style="
                     padding: 16px 20px;
                     text-align: right;
-                    color: #075b91;
+                    color: var(--report-link, #075b91);
                     font-weight: 700;
-                    border-bottom: 1px solid #f1f5f9;
+                    border-bottom: 1px solid var(--border, #f1f5f9);
                     font-variant-numeric: tabular-nums;
                   "
                 >
@@ -2331,8 +2334,8 @@
         aria-modal="true"
         aria-label="Project details"
         style="
-          background: #ffffff;
-          color: #1a3a1a;
+          background: var(--card, #ffffff);
+          color: var(--primary, #1a3a1a);
           width: 100%;
           max-width: 850px;
           max-height: 90vh;
@@ -2348,7 +2351,7 @@
             <h2 style="font-size: 22px; font-weight: 700">
               {{ selectedDashboardProject.name }}
             </h2>
-            <p style="color: #5a6b52; margin-top: 6px">
+            <p style="color: var(--muted-foreground, #5a6b52); margin-top: 6px">
               {{ getPartnerById(selectedDashboardProject.partnerId)?.name }}
             </p>
           </div>
@@ -2365,7 +2368,7 @@
             v-for="semesterId in selectedDashboardProject.semesters"
             :key="semesterId"
             class="secondary-button"
-            :style="popupSemester === semesterId ? { background: '#1a3a1a', color: '#ffffff' } : {}"
+            :style="popupSemester === semesterId ? { background: 'var(--primary)', color: 'var(--primary-foreground)' } : {}"
             @click="popupSemester = semesterId"
           >
             {{ getSemesterLabel(semesterId) }}
@@ -2388,22 +2391,22 @@
           <div
             v-for="student in getOfficialProjectRoster(selectedDashboardProject.id, popupSemester)"
             :key="`official-${student.name}`"
-            style="padding: 10px 0; border-bottom: 1px solid #e2e8dc"
+            style="padding: 10px 0; border-bottom: 1px solid var(--border, #e2e8dc)"
           >
             <template v-if="officialStudentId(student.name)">
               <button type="button" class="record-link" @click="emit('openStudent', officialStudentId(student.name)!, popupSemester)">{{ student.name }}</button>
             </template>
             <strong v-else>{{ student.name }}</strong>
-            <div style="font-size: 13px; color: #5a6b52">{{ student.major }}</div>
+            <div style="font-size: 13px; color: var(--muted-foreground, #5a6b52)">{{ student.major }}</div>
           </div>
 
           <div
             v-for="student in popupStudents"
             :key="student.id"
-            style="padding: 10px 0; border-bottom: 1px solid #e2e8dc"
+            style="padding: 10px 0; border-bottom: 1px solid var(--border, #e2e8dc)"
           >
             <button type="button" class="record-link" @click="emit('openStudent', student.id, popupSemester)">{{ student.name }}</button>
-            <div style="font-size: 13px; color: #5a6b52">{{ student.major }}</div>
+            <div style="font-size: 13px; color: var(--muted-foreground, #5a6b52)">{{ student.major }}</div>
           </div>
 
           <p
@@ -2411,7 +2414,7 @@
               popupStudents.length === 0 &&
               !getOfficialProjectRoster(selectedDashboardProject.id, popupSemester).length
             "
-            style="color: #5a6b52"
+            style="color: var(--muted-foreground, #5a6b52)"
           >
             No student assignments recorded for this semester.
           </p>
@@ -2420,7 +2423,7 @@
         <div style="margin-top: 24px">
           <h3 style="font-weight: 700; margin-bottom: 8px">Status Notes</h3>
 
-          <p style="color: #5a6b52">
+          <p style="color: var(--muted-foreground, #5a6b52)">
             {{
               selectedDashboardProject.semesterDetails?.find(
                 (detail) => detail.semesterId === popupSemester
@@ -2440,7 +2443,7 @@
             }}
           </div>
 
-          <div style="font-size: 13px; color: #5a6b52; margin-top: 4px">
+          <div style="font-size: 13px; color: var(--muted-foreground, #5a6b52); margin-top: 4px">
             {{
               selectedDashboardProject.semesterDetails?.find(
                 (detail) => detail.semesterId === popupSemester
@@ -2448,7 +2451,7 @@
             }}
           </div>
 
-          <div style="font-size: 13px; color: #5a6b52; margin-top: 4px">
+          <div style="font-size: 13px; color: var(--muted-foreground, #5a6b52); margin-top: 4px">
             {{
               selectedDashboardProject.semesterDetails?.find(
                 (detail) => detail.semesterId === popupSemester
@@ -2456,7 +2459,7 @@
             }}
           </div>
 
-          <p style="font-size: 12px; color: #5a6b52; margin-top: 6px">
+          <p style="font-size: 12px; color: var(--muted-foreground, #5a6b52); margin-top: 6px">
             Contact for {{ getSemesterLabel(popupSemester) }}
           </p>
         </div>
@@ -2482,7 +2485,7 @@
               :key="skill"
               style="
                 background: #edf5e8;
-                color: #1a3a1a;
+                color: var(--primary, #1a3a1a);
                 padding: 6px 12px;
                 border-radius: 16px;
                 font-size: 13px;
@@ -2492,7 +2495,7 @@
             </span>
           </div>
 
-          <p v-if="popupTeamSkills.length === 0" style="color: #5a6b52">
+          <p v-if="popupTeamSkills.length === 0" style="color: var(--muted-foreground, #5a6b52)">
             No skills added for this semester.
           </p>
         </div>
@@ -2527,6 +2530,6 @@
   }
 
   .course-enrollment-item + .course-enrollment-item {
-    border-left: 1px solid #d9e2d9;
+    border-left: 1px solid var(--border, #d9e2d9);
   }
 </style>

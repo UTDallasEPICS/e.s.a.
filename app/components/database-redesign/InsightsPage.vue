@@ -2,13 +2,13 @@
   /**
    * Purpose
    * Summarize enrollment and demographics and export a configurable PDF.
-   *
+   * 
    * Inputs
    * - Semester selection, enrollment records, preferences, and chart settings.
-   *
+   * 
    * Outputs
    * - Counts, charts, student lists, and the optional PDF report.
-   *
+   * 
    * Pseudocode
    * Choose a reporting population → calculate the distributions and rates → draw the charts → export the selected sections.
    */
@@ -839,7 +839,7 @@
         margin-bottom: 20px;
       "
     >
-      <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: #1a3a1a">
+      <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: var(--primary, #1a3a1a)">
         Program Insights
       </h1>
       <div style="display: flex; gap: 10px; align-items: center">
@@ -847,8 +847,7 @@
           :disabled="exporting"
           style="
             padding: 6px 14px;
-            background: #1a3a1a;
-            color: #fff;
+            background: var(--primary); color: var(--primary-foreground);
             border: none;
             border-radius: 6px;
             font-size: 12.5px;
@@ -931,14 +930,14 @@
           style="
             font-size: 34px;
             font-weight: 700;
-            color: #c45c1a;
+            color: var(--accent, #c45c1a);
             font-family: 'JetBrains Mono', monospace;
             margin-bottom: 6px;
           "
         >
           {{ avgSemesters }}
         </div>
-        <div style="font-size: 12.5px; color: #5a6b52; font-weight: 500">
+        <div style="font-size: 12.5px; color: var(--muted-foreground, #5a6b52); font-weight: 500">
           Avg. Semesters per Student
         </div>
       </div>
@@ -954,7 +953,7 @@
         >
           {{ firstChoicePct }}
         </div>
-        <div style="font-size: 12.5px; color: #5a6b52; font-weight: 500">
+        <div style="font-size: 12.5px; color: var(--muted-foreground, #5a6b52); font-weight: 500">
           1st Choice Assignment Rate
           <span style="display: block; font-size: 11px">{{ firstChoiceStats.first }} of {{ firstChoiceStats.total }} assignments with submitted preferences</span>
         </div>
@@ -971,7 +970,7 @@
         >
           {{ returningPct }}%
         </div>
-        <div style="font-size: 12.5px; color: #5a6b52; font-weight: 500">
+        <div style="font-size: 12.5px; color: var(--muted-foreground, #5a6b52); font-weight: 500">
           Students enrolled in multiple semesters
           <span style="display:block;font-size:11px">{{ returningCount }} students in this view · across recorded semesters</span>
           <button type="button" class="secondary-button" style="margin-top:8px" :aria-expanded="showReturning" @click="showReturning = !showReturning">

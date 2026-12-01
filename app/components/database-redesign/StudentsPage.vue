@@ -2,13 +2,13 @@
   /**
    * Purpose
    * Let staff find students and edit their semester information.
-   *
+   * 
    * Inputs
    * - Student records, search and filter choices, and any linked student ID.
-   *
+   * 
    * Outputs
    * - A filtered, paginated roster and saved student edits.
-   *
+   * 
    * Pseudocode
    * Find matching semester records → narrow and sort the roster → show one page → save changes without resetting the page.
    */
@@ -644,7 +644,7 @@
 <template>
   <div style="padding: 28px 32px">
     <div class="section-title-row">
-      <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: #1a3a1a">
+      <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: var(--primary, #1a3a1a)">
         Students
       </h1>
       <button class="primary-button" @click="showAddForm = !showAddForm">
@@ -747,7 +747,7 @@
         Reset
       </button>
 
-      <span style="color: #5a6b52; font-size: 12px; margin-left: auto"
+      <span style="color: var(--muted-foreground, #5a6b52); font-size: 12px; margin-left: auto"
         >{{ tableStudents.length }} results</span
       >
     </div>
@@ -778,10 +778,10 @@
 
     <!-- Student Breakdown Charts -->
     <details class="stat-card" style="margin: 16px 0; padding: 16px 20px">
-      <summary style="cursor: pointer; font-size: 15px; font-weight: 700; color: #1a3a1a">
+      <summary style="cursor: pointer; font-size: 15px; font-weight: 700; color: var(--primary, #1a3a1a)">
         Student Demographics & Breakdown
-        <span style="font-size: 12px; font-weight: 400; color: #5a6b52; margin-left: 8px">
-
+        <span style="font-size: 12px; font-weight: 400; color: var(--muted-foreground, #5a6b52); margin-left: 8px">
+          
         </span>
       </summary>
 
@@ -832,12 +832,12 @@
         </select>
 
 
-        <span style="font-size: 12px; color: #5a6b52; margin-left: auto">
+        <span style="font-size: 12px; color: var(--muted-foreground, #5a6b52); margin-left: auto">
           {{ tableStudents.length }} students
         </span>
       </div>
 
-      <p style="font-size: 12px; color: #5a6b52; margin: 12px 0">
+      <p style="font-size: 12px; color: var(--muted-foreground, #5a6b52); margin: 12px 0">
         Counts reflect the current student filters.
       </p>
 
@@ -855,9 +855,9 @@
             { title: 'Students by Gender', data: studentGenderBreakdown },
           ]"
           :key="chart.title"
-          style="border: 1px solid #dce5d7; border-radius: 8px; padding: 14px; background: #ffffff"
+          style="border: 1px solid #dce5d7; border-radius: 8px; padding: 14px; background: var(--card, #ffffff)"
         >
-          <summary style="cursor: pointer; font-size: 14px; font-weight: 600; color: #1a3a1a">
+          <summary style="cursor: pointer; font-size: 14px; font-weight: 600; color: var(--primary, #1a3a1a)">
             {{ chart.title }}
           </summary>
 
@@ -869,7 +869,7 @@
                   justify-content: space-between;
                   gap: 8px;
                   font-size: 12px;
-                  color: #1a3a1a;
+                  color: var(--primary, #1a3a1a);
                   margin-bottom: 6px;
                 "
               >
@@ -887,7 +887,7 @@
               </div>
             </div>
 
-            <p v-if="chart.data.length === 0" style="font-size: 12px; color: #5a6b52">
+            <p v-if="chart.data.length === 0" style="font-size: 12px; color: var(--muted-foreground, #5a6b52)">
               No student data available.
             </p>
           </div>
@@ -976,7 +976,7 @@
           <template v-for="s in paginatedStudents" :key="s.id">
             <tr :id="`student-row-${s.id}`"
               @click="toggleExpand(s.id)"
-              style="cursor: pointer; color: #1a3a1a; background: #ffffff"
+              style="cursor: pointer; color: var(--primary, #1a3a1a); background: var(--card, #ffffff)"
             >
               <td class="selection-cell" @click.stop>
                 <input
@@ -1000,7 +1000,7 @@
                 </div>
               </td>
 
-              <td style="color: #5a6b52; font-size: 12px">
+              <td style="color: var(--muted-foreground, #5a6b52); font-size: 12px">
                 {{ s.email }}
               </td>
 
@@ -1040,12 +1040,12 @@
                 </template>
               </td>
             </tr>
-            <tr v-if="expanded === s.id" style="background: #f6f8f3">
+            <tr v-if="expanded === s.id" style="background: var(--secondary, #f6f8f3)">
               <td colspan="9" style="padding: 12px 18px">
                 <div
                   v-if="editingStudentId === s.id"
                   style="
-                    background: #ffffff;
+                    background: var(--card, #ffffff);
                     padding: 20px;
                     border: 1px solid #dce5d7;
                     border-radius: 8px;
@@ -1053,7 +1053,7 @@
                   "
                 >
                   <h3
-                    style="font-size: 16px; font-weight: 700; color: #1a3a1a; margin-bottom: 16px"
+                    style="font-size: 16px; font-weight: 700; color: var(--primary, #1a3a1a); margin-bottom: 16px"
                   >
                     Edit Student
                   </h3>
@@ -1130,7 +1130,7 @@
                         font-weight: 700;
                         text-transform: uppercase;
                         letter-spacing: 0.06em;
-                        color: #5a6b52;
+                        color: var(--muted-foreground, #5a6b52);
                         margin-bottom: 10px;
                       "
                     >
@@ -1138,7 +1138,7 @@
                     </div>
                     <table
                       class="data-table"
-                      style="width: 100%; background: #ffffff; color: #1a3a1a"
+                      style="width: 100%; background: var(--card, #ffffff); color: var(--primary, #1a3a1a)"
                     >
                       <thead>
                         <tr>
@@ -1148,10 +1148,10 @@
                       </thead>
                       <tbody>
                         <tr v-for="sem in s.semesters" :key="sem">
-                          <td style="color: #1a3a1a; white-space: nowrap">
+                          <td style="color: var(--primary, #1a3a1a); white-space: nowrap">
                             {{ getSemesterLabel(sem) }}
                           </td>
-                          <td style="color: #1a3a1a">
+                          <td style="color: var(--primary, #1a3a1a)">
                             <template v-if="getStudentProjectsForSemester(s.id, sem).length">
                               <button
                                 v-for="project in getStudentProjectsForSemester(s.id, sem)"
@@ -1162,7 +1162,7 @@
                                 {{ project.name }}
                               </button>
                             </template>
-                            <span v-else style="color: #5a6b52; font-size: 12px"
+                            <span v-else style="color: var(--muted-foreground, #5a6b52); font-size: 12px"
                               >No project recorded</span
                             >
                           </td>
@@ -1177,25 +1177,25 @@
                         font-weight: 700;
                         text-transform: uppercase;
                         letter-spacing: 0.06em;
-                        color: #5a6b52;
+                        color: var(--muted-foreground, #5a6b52);
                         margin-bottom: 6px;
                       "
                     >
                       Student Profile
                     </div>
-                    <div style="font-size: 12px; color: #1a3a1a; margin-bottom: 6px">
+                    <div style="font-size: 12px; color: var(--primary, #1a3a1a); margin-bottom: 6px">
                       <strong>Race/Ethnicity:</strong> {{ s.raceEthnicity || 'Not provided' }}
                     </div>
-                    <div style="font-size: 12px; color: #1a3a1a; margin-bottom: 6px">
+                    <div style="font-size: 12px; color: var(--primary, #1a3a1a); margin-bottom: 6px">
                       <strong>Major:</strong> {{ s.major }}
                     </div>
-                    <div style="font-size: 12px; color: #1a3a1a; margin-bottom: 6px">
+                    <div style="font-size: 12px; color: var(--primary, #1a3a1a); margin-bottom: 6px">
                       <strong>Year:</strong> {{ getClassStanding(s.year) }}
                     </div>
-                    <div style="font-size: 12px; color: #1a3a1a; margin-bottom: 6px">
+                    <div style="font-size: 12px; color: var(--primary, #1a3a1a); margin-bottom: 6px">
                       <strong>Gender:</strong> {{ s.gender }}
                     </div>
-                    <div style="font-size: 12px; color: #5a6b52">
+                    <div style="font-size: 12px; color: var(--muted-foreground, #5a6b52)">
                       <strong>Project Assignments:</strong>
                       {{ teams.filter((team) => team.studentIds.includes(s.id)).length }}
                       semester-specific assignments
@@ -1218,7 +1218,7 @@
         padding: 12px 4px;
       "
     >
-      <span style="font-size: 13px; color: #5a6b52">
+      <span style="font-size: 13px; color: var(--muted-foreground, #5a6b52)">
         <template v-if="tableStudents.length === 0"> No Students Match These Filters </template>
         <template v-else>
           Showing
@@ -1264,7 +1264,7 @@
   }
 
   .students-enrollment-heading small {
-    color: #5a6b52;
+    color: var(--muted-foreground, #5a6b52);
     font-size: 12px;
   }
 
@@ -1286,28 +1286,28 @@
   }
 
   .students-enrollment-metric:first-child {
-    border-left: 1px solid #d9e2d9;
+    border-left: 1px solid var(--border, #d9e2d9);
   }
 
   .students-enrollment-metric + .students-enrollment-metric {
-    border-left: 1px solid #d9e2d9;
+    border-left: 1px solid var(--border, #d9e2d9);
   }
 
   .students-enrollment-metric strong {
     font-size: 26px;
     line-height: 1.1;
-    color: #1a3a1a;
+    color: var(--primary, #1a3a1a);
   }
 
   .students-enrollment-metric span {
     font-size: 14px;
     font-weight: 700;
-    color: #1a3a1a;
+    color: var(--primary, #1a3a1a);
   }
 
   .students-enrollment-metric small {
     font-size: 12px;
-    color: #5a6b52;
+    color: var(--muted-foreground, #5a6b52);
   }
 
   @media (max-width: 650px) {
@@ -1336,7 +1336,7 @@
   .student-expand-arrow {
     display: inline-block;
     font-size: 11px;
-    color: #5a6b52;
+    color: var(--muted-foreground, #5a6b52);
     transition: transform 0.2s ease;
   }
 

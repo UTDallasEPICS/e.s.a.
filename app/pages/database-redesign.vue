@@ -2,13 +2,13 @@
   /**
    * Purpose
    * Render the database redesign part of the ESA interface.
-   *
+   * 
    * Inputs
    * - The component’s props, shared state, and any user actions it handles.
-   *
+   * 
    * Outputs
    * - Rendered controls or content, plus events exposed to the parent where applicable.
-   *
+   * 
    * Pseudocode
    * Read the inputs → prepare values for display → render the template → respond to user actions.
    */
@@ -447,10 +447,10 @@
           </span>
           <span class="nav-label">{{ theme === 'light' ? 'Light Mode' : 'Dark Mode' }}</span>
         </button>
-        <div class="nav-label" style="font-size: 11px; color: rgba(255, 255, 255, 0.35)">
+        <div class="nav-label" style="font-size: 11px; color: color-mix(in srgb, var(--navigation-text) 76%, var(--navigation-background))">
           Andrea's Dashboard
         </div>
-        <div class="nav-label" style="font-size: 10.5px; color: rgba(255, 255, 255, 0.2)">
+        <div class="nav-label" style="font-size: 10.5px; color: color-mix(in srgb, var(--navigation-text) 70%, var(--navigation-background))">
           Program Coordination Workspace
         </div>
       </div>
@@ -458,6 +458,7 @@
 
     <main class="main-content" style="flex: 1; min-width: 0">
       <Dashboard v-if="page !== 'dashboard'" :assistant-only="true" :pinned-items="pinnedItems"
+        :chart-text="colorPalettes[theme].chartText" :chart-grid="colorPalettes[theme].chartGrid"
         @navigate="goToPage" @open-project="openProject" @open-student="openStudent" @open-insight="openInsight" @toggle-pin="togglePin" />
       <Dashboard
         v-if="page === 'dashboard'"
@@ -466,6 +467,7 @@
         @open-student="openStudent"
         @open-insight="openInsight"
         :pinned-items="pinnedItems"
+        :chart-text="colorPalettes[theme].chartText" :chart-grid="colorPalettes[theme].chartGrid"
         @toggle-pin="togglePin"
       />
       <StudentsPage
