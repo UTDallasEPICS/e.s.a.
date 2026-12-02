@@ -4,7 +4,7 @@ import {prisma} from "#server/utils/prisma";
 
 export interface MembershipStudentRead {
   id: string;
-  netID: string;
+  netID: string | null;
   firstName: string;
   lastName: string;
   email: string | null;

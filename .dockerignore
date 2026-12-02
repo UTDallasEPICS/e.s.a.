@@ -11,3 +11,7 @@ uploads/
 # Local student data: never bake it into an image
 dev.db*
 data/
+app/components/verified-data.json
+app/components/fall2026.json
+*.db
+*.db-*

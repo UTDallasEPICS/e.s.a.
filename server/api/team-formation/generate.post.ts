@@ -8,7 +8,7 @@
 import {generateTeamsORTools} from '#server/services/CPSAT/ortools'
 import type {Student as CPSATStudent, Project as CPSATProject, Gender as CPSATGender} from '#server/services//CPSAT/ortools'
 import type {CPSATConfig} from '#server/services//CPSAT/ortools'
-import {Year, ProjectType, Choice, Project, Class, ProjectMeetingDay, Enrollment, Gender, Season} from '@@/prisma/generated/client'
+import type {Year, ProjectType, Choice, Project, Class, ProjectMeetingDay, Enrollment, Gender, Season} from '@@/prisma/generated/client'
 import {prisma} from '#server/utils/prisma'
 import teamVersionService from '#server/services/teamVersionService'
 import {getPriorExperience} from '#server/utils/priorExperience'
@@ -22,6 +22,8 @@ const mapYear = (year: Year): CPSATStudent['seniority'] => {
     SOPHOMORE: 'Sophomore',
     JUNIOR: 'Junior',
     SENIOR: 'Senior',
+    // Hand-added students may not have a year yet; give them no seniority priority.
+    UNKNOWN: 'Freshman',
   }
   return map[year]
 }
@@ -31,6 +33,7 @@ const mapProjectType = (type: ProjectType): CPSATProject['type'] => {
     SOFTWARE: 'SW',
     HARDWARE: 'HW',
     BOTH: 'Both',
+    UNKNOWN: 'Both',
   }
   return map[type]
 }
@@ -40,6 +43,7 @@ const mapGender = (gender: Gender): CPSATGender => {
     MALE: 'Male',
     FEMALE: 'Female',
     OTHER: 'Prefer not to say',
+    UNKNOWN: 'Prefer not to say',
   }
   return map[gender]
 }
@@ -67,7 +71,7 @@ export default defineEventHandler(async (event) => {
     id: string,
     firstName: string,
     lastName: string,
-    netID: string,
+    netID: string | null,
     email: string | null,
   }
 
@@ -137,7 +141,7 @@ export default defineEventHandler(async (event) => {
   )
 
   const remapClass =
-      (cls: Class) => cls == "EPCS_2200" ? "2200" : "3200";
+      (cls: Class) => cls == "EPCS_3200" ? "3200" : "2200";
   const remapDay =
       (day: ProjectMeetingDay) => day == "WEDNESDAY" ? "Wednesday" : "Thursday";
 

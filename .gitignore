@@ -34,3 +34,9 @@ logs
 
 # Tests (throwaway databases, builds, screenshots)
 tests/.tmp
+
+# Private local records and database copies
+/app/components/verified-data.json
+/app/components/fall2026.json
+*.db
+*.db-*

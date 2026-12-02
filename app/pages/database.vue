@@ -7,7 +7,16 @@
   import RecordsPage from '~/components/database-redesign/RecordsPage.vue'
   import SettingsPage from '~/components/database-redesign/SettingsPage.vue'
   import PartnersPage from '~/components/database-redesign/PartnersPage.vue'
-  import { latestSemesterId, loadDatabase, semesters } from '~/components/data'
+  import IntakePage from '~/components/database-redesign/IntakePage.vue'
+  import {
+    latestSemesterId,
+    loadDatabase,
+    semesters,
+    students,
+    projects,
+    partners,
+  } from '~/components/data'
+  import { applyHidden } from '~/components/contentStore'
   import { errorMessage } from '~/utils/errors'
 
   import type {
@@ -25,6 +34,7 @@
     | 'projects'
     | 'partners'
     | 'insights'
+    | 'intake'
     | 'records'
     | 'settings'
   const route = useRoute()
@@ -35,6 +45,7 @@
     'projects',
     'partners',
     'insights',
+    'intake',
     'records',
     'settings',
   ]
@@ -55,46 +66,47 @@
     },
   })
 
+  // The redesign's own palettes (Settings → Customize Appearance can change them).
   const defaultPalettes: ThemePalettes = {
     light: {
-      background: '#f6f7f9',
+      background: '#f2f0eb',
       card: '#ffffff',
-      foreground: '#374151',
-      primary: '#20262f',
-      secondary: '#eef0f3',
-      mutedForeground: '#616b7a',
-      accent: '#255fba',
-      border: '#dde1e7',
-      navigationBackground: '#ffffff',
-      navigationText: '#374151',
-      navigationActive: '#255fba',
-      chartText: '#616b7a',
-      chartGrid: '#dde1e7',
-      classChart: '#2a78d6',
-      majorChart: '#2a78d6',
-      genderChart: '#2a78d6',
-      genderChartSecondary: '#eb6834',
-      raceChart: '#2a78d6',
+      foreground: '#1a1200',
+      primary: '#1a3a1a',
+      secondary: '#e8ede4',
+      mutedForeground: '#5a6b52',
+      accent: '#c45c1a',
+      border: '#cdd8c5',
+      navigationBackground: '#122612',
+      navigationText: '#ffffff',
+      navigationActive: '#c45c1a',
+      chartText: '#1a3a1a',
+      chartGrid: '#d5dfd0',
+      classChart: '#0f766e',
+      majorChart: '#c45c1a',
+      genderChart: '#2d6a2d',
+      genderChartSecondary: '#e47a35',
+      raceChart: '#6366f1',
     },
     dark: {
-      background: '#171c23',
-      card: '#20262f',
-      foreground: '#d0d6de',
-      primary: '#eceff3',
-      secondary: '#2d3642',
-      mutedForeground: '#a3adba',
-      accent: '#7cb0f2',
-      border: '#39424f',
-      navigationBackground: '#20262f',
-      navigationText: '#d0d6de',
-      navigationActive: '#7cb0f2',
-      chartText: '#a3adba',
-      chartGrid: '#39424f',
-      classChart: '#3987e5',
-      majorChart: '#3987e5',
-      genderChart: '#3987e5',
-      genderChartSecondary: '#d95926',
-      raceChart: '#3987e5',
+      background: '#0f1710',
+      card: '#18251a',
+      foreground: '#edf4e9',
+      primary: '#9fc49b',
+      secondary: '#223225',
+      mutedForeground: '#a9bca4',
+      accent: '#e47a35',
+      border: '#344a36',
+      navigationBackground: '#09150b',
+      navigationText: '#edf4e9',
+      navigationActive: '#e47a35',
+      chartText: '#f1f7ee',
+      chartGrid: '#49624c',
+      classChart: '#5eead4',
+      majorChart: '#fb923c',
+      genderChart: '#86efac',
+      genderChartSecondary: '#fdba74',
+      raceChart: '#a5b4fc',
     },
   }
   let savedPalettes: Partial<ThemePalettes> = {}
@@ -138,24 +150,71 @@
     { deep: true }
   )
 
+  // Every palette colour becomes a CSS variable on the page (see figma-redesign.css).
+  const paletteStyle = computed(() => {
+    const palette = colorPalettes.value[theme.value]
+    return {
+      '--background': palette.background,
+      '--card': palette.card,
+      '--foreground': palette.foreground,
+      '--primary': palette.primary,
+      '--secondary': palette.secondary,
+      '--muted-foreground': palette.mutedForeground,
+      '--accent': palette.accent,
+      '--border': palette.border,
+      '--navigation-background': palette.navigationBackground,
+      '--navigation-text': palette.navigationText,
+      '--navigation-active': palette.navigationActive,
+      '--chart-text': palette.chartText,
+      '--chart-grid': palette.chartGrid,
+      '--class-chart': palette.classChart,
+      '--major-chart': palette.majorChart,
+      '--gender-chart': palette.genderChart,
+      '--gender-chart-secondary': palette.genderChartSecondary,
+      '--race-chart': palette.raceChart,
+    }
+  })
   watch(
-    [theme, colorPalettes],
-    ([activeTheme, palettes]) => {
-      if (!import.meta.client) return
-
-      const palette = palettes[activeTheme]
-      const root = document.documentElement.style
-      root.setProperty('--chart-text', palette.chartText)
-      root.setProperty('--chart-grid', palette.chartGrid)
-      root.setProperty('--class-chart', palette.classChart)
-      root.setProperty('--major-chart', palette.majorChart)
-      root.setProperty('--gender-chart', palette.genderChart)
-      root.setProperty('--gender-chart-secondary', palette.genderChartSecondary)
-      root.setProperty('--race-chart', palette.raceChart)
-      localStorage.setItem('epics-color-palettes', JSON.stringify(palettes))
+    colorPalettes,
+    (palettes) => {
+      if (import.meta.client) localStorage.setItem('epics-color-palettes', JSON.stringify(palettes))
     },
     { deep: true }
   )
+
+  // Fonts and sizes chosen under Settings → Typography.
+  type Typography = Partial<{
+    title: string
+    heading: string
+    body: string
+    titleSize: number
+    headingSize: number
+    bodySize: number
+  }>
+  const typography = ref<Typography>({})
+  const typographyKey = 'esa-app-typography'
+  watch(
+    typography,
+    (value) => {
+      if (import.meta.client) localStorage.setItem(typographyKey, JSON.stringify(value))
+    },
+    { deep: true }
+  )
+  const fontValue = (font?: string) => (font ? JSON.stringify(font) : undefined)
+  const typographyStyle = computed(() => ({
+    '--esa-title-font': fontValue(typography.value.title),
+    '--esa-heading-font': fontValue(typography.value.heading),
+    '--esa-body-font': fontValue(typography.value.body),
+    '--esa-title-size': typography.value.titleSize ? typography.value.titleSize + 'px' : undefined,
+    '--esa-heading-size': typography.value.headingSize
+      ? typography.value.headingSize + 'px'
+      : undefined,
+    '--esa-body-size': typography.value.bodySize ? typography.value.bodySize + 'px' : undefined,
+  }))
+
+  // The semester every tab opens on; the newest one with students once records load.
+  const selectedSemester = useState<string>('epics-selected-semester', () => latestSemesterId.value)
+  let semesterChosen = false
 
   function updateColor(key: keyof ColorPalette, value: string) {
     colorPalettes.value[theme.value][key] = value
@@ -196,6 +255,15 @@
     loadError.value = ''
     try {
       await loadDatabase()
+      applyHidden()
+      // The first load picks the newest semester; later loads keep what was chosen.
+      if (
+        !semesterChosen ||
+        (selectedSemester.value !== 'all' &&
+          !semesters.some((semester) => semester.id === selectedSemester.value))
+      )
+        selectedSemester.value = latestSemesterId.value
+      semesterChosen = true
       loaded.value = true
     } catch (e) {
       loaded.value = false
@@ -225,20 +293,37 @@
     return true
   }
 
-  function openRecords(tab: string) {
-    recordsTab.value = tab
-    page.value = 'records'
-  }
-
   function openProject(projectId: string, semesterId?: string) {
     selectedProjectId.value = projectId
     selectedProjectSemester.value = semesterId ?? null
     page.value = 'projects'
   }
 
-  function openStudent(studentId: string) {
+  function openStudent(studentId: string, semesterId?: string) {
+    const student = students.find((record) => record.id === studentId)
+    if (semesterId) selectedSemester.value = semesterId
+    else if (student && !student.semesters.includes(selectedSemester.value))
+      selectedSemester.value = 'all'
     selectedStudentId.value = studentId
     page.value = 'students'
+  }
+
+  const selectedPartnerId = ref<string | null>(null)
+  // Links from AI answers: /database?student=…, ?project=…&semester=…, ?partner=….
+  function openFromQuery() {
+    const query = route.query
+    const one = (value: unknown) => (typeof value === 'string' ? value : undefined)
+    const semesterId = one(query.semester)
+    if (semesterId && semesters.some((s) => s.id === semesterId)) selectedSemester.value = semesterId
+    const studentId = one(query.student)
+    const projectId = one(query.project)
+    const partnerId = one(query.partner)
+    if (studentId && students.some((s) => s.id === studentId)) openStudent(studentId, semesterId)
+    else if (projectId && projects.some((p) => p.id === projectId)) openProject(projectId, semesterId)
+    else if (partnerId && partners.some((p) => p.id === partnerId)) {
+      selectedPartnerId.value = partnerId
+      page.value = 'partners'
+    }
   }
 
   function openInsight(insightId: string) {
@@ -261,7 +346,7 @@
     set: (value) => goToPage(value as string),
   })
   onMounted(() => {
-    load()
+    load().then(() => loaded.value && openFromQuery())
     colorPalettes.value = {
       light: { ...defaultPalettes.light },
       dark: { ...defaultPalettes.dark },
@@ -280,15 +365,46 @@
     try {
       pinnedItems.value = (
         JSON.parse(localStorage.getItem('epics-pinned-items') ?? '[]') as PinnedItem[]
-      ).filter((item) => item.type === 'project' || item.type === 'insight')
+      ).filter(
+        (item) =>
+          item.type === 'project' ||
+          item.type === 'insight' ||
+          (item.type === 'ai' && item.snapshot?.result)
+      )
     } catch {
       pinnedItems.value = []
+    }
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(typographyKey) ?? '{}')
+      for (const role of ['title', 'heading', 'body'] as const) {
+        if (typeof saved?.[role] === 'string' && saved[role].length < 80)
+          typography.value[role] = saved[role]
+      }
+      for (const [key, min, max] of [
+        ['titleSize', 18, 42],
+        ['headingSize', 12, 30],
+        ['bodySize', 11, 22],
+      ] as const) {
+        const size = saved?.[key]
+        if (Number.isInteger(size) && size >= min && size <= max) typography.value[key] = size
+      }
+    } catch {
+      typography.value = {}
     }
   })
 </script>
 
 <template>
-  <div class="db-redesign min-h-screen">
+  <div
+    class="db-redesign esa-redesign min-h-screen"
+    :class="{
+      'custom-title-size': typography.titleSize,
+      'custom-heading-size': typography.headingSize,
+      'custom-body-size': typography.bodySize,
+    }"
+    :style="[paletteStyle, typographyStyle]"
+  >
     <header
       class="border-default bg-default/90 sticky top-0 z-30 flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-2 backdrop-blur sm:px-6"
     >
@@ -299,6 +415,18 @@
     </header>
 
     <main class="main-content">
+      <Dashboard
+        v-if="loaded && page !== 'dashboard' && page !== 'records'"
+        :assistant-only="true"
+        :pinned-items="pinnedItems"
+        :chart-text="colorPalettes[theme].chartText"
+        :chart-grid="colorPalettes[theme].chartGrid"
+        @navigate="goToPage"
+        @open-project="openProject"
+        @open-student="openStudent"
+        @open-insight="openInsight"
+        @toggle-pin="togglePin"
+      />
       <RecordsPage
         v-if="page === 'records' && (loaded || loadError)"
         ref="recordsPage"
@@ -319,18 +447,19 @@
       </div>
       <Dashboard
         v-else-if="page === 'dashboard'"
+        :pinned-items="pinnedItems"
+        :chart-text="colorPalettes[theme].chartText"
+        :chart-grid="colorPalettes[theme].chartGrid"
         @navigate="goToPage"
         @open-project="openProject"
         @open-student="openStudent"
         @open-insight="openInsight"
-        :pinned-items="pinnedItems"
         @toggle-pin="togglePin"
       />
       <StudentsPage
         v-else-if="page === 'students'"
         :initial-student-id="selectedStudentId"
         @open-project="openProject"
-        @edit-records="openRecords('students')"
       />
       <ProjectsPage
         v-else-if="page === 'projects'"
@@ -339,7 +468,6 @@
         :pinned-items="pinnedItems"
         @open-student="openStudent"
         @toggle-pin="togglePin"
-        @edit-records="openRecords('projects')"
       />
       <InsightsPage
         v-else-if="page === 'insights'"
@@ -350,18 +478,19 @@
         :graph-display="graphDisplay"
         @update-color="updateColor"
         @update-graph-setting="updateGraphSetting"
+        @reset-graphs="resetGraphDisplay"
+        @open-student="openStudent"
         @toggle-pin="togglePin"
       />
-      <PartnersPage
-        v-else-if="page === 'partners'"
-        @open-project="openProject"
-        @edit-records="openRecords('partners')"
-      />
+      <PartnersPage v-else-if="page === 'partners'" :initial-partner-id="selectedPartnerId" />
+      <IntakePage v-else-if="page === 'intake'" />
       <SettingsPage
         v-else-if="page === 'settings'"
         :theme="theme"
+        :typography="typography"
         :palette="colorPalettes[theme]"
         :graph-display="graphDisplay"
+        @update-typography="typography = $event"
         @set-theme="theme = $event"
         @update-color="updateColor"
         @update-graph-setting="updateGraphSetting"

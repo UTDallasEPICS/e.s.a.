@@ -3,15 +3,18 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "build": "nuxt build",
-    "dev": "nuxt dev",
-    "generate": "nuxt generate",
+    "build": "node scripts/prepare-local-records.mjs && nuxt build",
+    "dev": "node scripts/prepare-local-records.mjs && nuxt dev",
+    "generate": "node scripts/prepare-local-records.mjs && nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "prisma:reset": "prisma migrate reset -f && prisma migrate dev && prisma generate && prisma db seed",
     "test": "vitest run",
+    "test:ai": "node scripts/prepare-local-records.mjs && tsx --test \"server/utils/ai/*.test.ts\" app/components/database-redesign/aiResultPresentation.test.ts",
     "test:e2e": "playwright test",
-    "test:all": "vitest run && playwright test"
+    "test:all": "vitest run && pnpm test:ai && playwright test",
+    "check:views": "node scripts/prepare-local-records.mjs && tsx scripts/check-redesign-vue-views.ts",
+    "prepare:records": "node scripts/prepare-local-records.mjs"
   },
   "engines": {
     "node": "22.x"

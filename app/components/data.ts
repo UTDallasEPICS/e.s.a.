@@ -7,8 +7,12 @@ import type { StudentRead } from '#server/services/studentService'
 
 // The Database page's records, read from the real database. loadDatabase() (called in
 // the browser only, never during SSR, where these arrays would be shared between
-// requests) fills the arrays below in the shape the pages were designed around.
+// requests) fills the arrays below in the shape the redesigned pages were built around.
 // Semesters are keyed by a short code here ("FA26"); `recordId` is the database id.
+//
+// Some fields the redesign can show have nowhere to live in the database yet (race and
+// ethnicity, status notes, project numbers, per-semester contacts). They stay empty and
+// edits to them are not saved; see contentStore.ts.
 
 export type Semester = {
   id: string
@@ -28,43 +32,74 @@ export type Partner = {
 export type ProjectStatusLabel = 'New' | 'In Progress' | 'Paused' | 'Completed' | 'Dropped'
 export type Project = {
   id: string
+  projectNumber?: number
   name: string
   partnerId: string
-  status: ProjectStatusLabel
+  type?: string
+  status: ProjectStatusLabel | 'Active'
   description: string
   /** Skills the project needs. Team formation uses them to break ties. */
   skills: string[]
   /** Semesters with a team, oldest first. */
   semesters: string[]
+  mentorName?: string
+  mentorEmail?: string
+  semesterDetails?: ProjectSemesterDetail[]
+}
+export type ProjectSemesterDetail = {
+  semesterId: string
+  contactName: string
+  contactEmail: string
+  contactPhone: string
+  mentorName: string
+  mentorEmail: string
+  teamSkills?: string[]
+  status?: Project['status']
+  statusNote?: string
 }
 export type Course = 'EPCS 2200' | 'EPCS 3200'
-export type Student = {
-  id: string
-  name: string
-  firstName: string
-  lastName: string
-  netID: string
-  email: string
-  /** The latest enrollment, which the class details below come from. */
-  enrollmentId?: string
-  enrollmentSemester?: string
+export type StudentEnrollment = {
   gender: string
   major: string
   year: string
   class: string
   skills: string[]
+  meetingDay: string
+  courseEnrollment?: Course | null
+  participationStatus?: 'Assigned' | 'Unassigned' | 'Exited Program'
+  /** The database row for this semester's enrollment, used when saving. */
+  enrollmentId?: string
+}
+export type Student = StudentEnrollment & {
+  id: string
+  name: string
+  firstName: string
+  lastName: string
+  netID: string | null
+  email: string
+  raceEthnicity: string
+  /** Semester of the latest enrollment, which the class details above come from. */
+  enrollmentSemester?: string
   /** Enrolled semesters, oldest first. */
   semesters: string[]
   courseBySemester: Record<string, Course>
   projects: string[]
   isMentor: boolean
-  courseEnrollment?: Course
+  statusNote?: string
+  sourceSemester?: string
+  enrollmentDetails?: Record<string, StudentEnrollment>
 }
 export type Team = {
+  /** Database id of the team. */
+  recordId: string
   projectId: string
   semesterId: string
+  peerLeadId?: string
   studentIds: string[]
   mentorNames: string[]
+  meetingDay?: string
+  /** Membership row per non-mentor student, used when removing someone from a team. */
+  membershipIds: Record<string, string>
 }
 export type Choice = { studentId: string; projectId: string; semesterId: string; rank: number }
 export type OfficialDemographics = {
@@ -150,6 +185,14 @@ export const choices = reactive<Choice[]>([])
 export const teams = reactive<Team[]>([])
 /** The newest semester with students in it, what the pages open on. */
 export const latestSemesterId = ref('all')
+/** Bumped after every load so pages can react to fresh records. */
+export const databaseVersion = ref(0)
+/** Rosters typed in from program spreadsheets. The database keeps teams as memberships, so this stays empty. */
+export const officialProjectRosters = reactive<Record<string, { name: string; major: string }[]>>(
+  {}
+)
+export const getOfficialProjectRoster = (projectId: string, _semesterId?: string) =>
+  officialProjectRosters[projectId] ?? []
 
 // ── Database values ↔ the labels the pages show ──────────────────────────────
 const TERMS = {
@@ -169,23 +212,41 @@ const YEAR_LABELS: Record<EnrollmentRead['year'], string> = {
   SOPHOMORE: '2nd Year',
   JUNIOR: '3rd Year',
   SENIOR: '4th Year',
+  UNKNOWN: 'Unknown',
 }
 const GENDER_LABELS: Record<EnrollmentRead['gender'], string> = {
   FEMALE: 'F',
   MALE: 'M',
   OTHER: 'Other',
+  UNKNOWN: 'Unknown',
 }
-const COURSE_LABELS: Record<EnrollmentRead['class'], Course> = {
+const COURSE_LABELS: Record<Exclude<EnrollmentRead['class'], 'UNKNOWN'>, Course> = {
   EPCS_2200: 'EPCS 2200',
   EPCS_3200: 'EPCS 3200',
 }
-function valueFor<K extends string>(labels: Record<K, string>, label: string | undefined) {
+const DAY_LABELS: Record<EnrollmentRead['meetingDay'], string> = {
+  WEDNESDAY: 'Wednesday',
+  THURSDAY: 'Thursday',
+  UNKNOWN: '',
+}
+const TYPE_LABELS: Record<ProjectRead['type'], string> = {
+  SOFTWARE: 'Software',
+  HARDWARE: 'Hardware',
+  BOTH: 'Software & Hardware',
+  UNKNOWN: '',
+}
+function valueFor<K extends string>(labels: Record<K, string>, label: string | undefined | null) {
+  if (!label) return undefined
   return (Object.keys(labels) as K[]).find((key) => labels[key] === label)
 }
 export const statusValue = (label: string) => valueFor(STATUS_LABELS, label)
 export const yearValue = (label: string) => valueFor(YEAR_LABELS, label)
 export const genderValue = (label: string) => valueFor(GENDER_LABELS, label)
-export const courseValue = (label?: string) => valueFor(COURSE_LABELS, label)
+export const courseValue = (label?: string | null) => valueFor(COURSE_LABELS, label)
+export const meetingDayValue = (label?: string) => valueFor(DAY_LABELS, label)
+export const typeValue = (label?: string) => valueFor(TYPE_LABELS, label)
+const courseLabel = (value: EnrollmentRead['class']) =>
+  value === 'UNKNOWN' ? undefined : COURSE_LABELS[value]
 
 function splitList(text: string) {
   return text
@@ -198,7 +259,16 @@ function fill<T>(list: T[], items: T[]) {
   list.splice(0, list.length, ...items)
 }
 
-export async function loadDatabase() {
+let loading: Promise<void> | null = null
+/** Reads every record from the database. Calls made while a load is running share it. */
+export function loadDatabase() {
+  loading ??= readDatabase().finally(() => {
+    loading = null
+  })
+  return loading
+}
+
+async function readDatabase() {
   const [semesterRows, partnerRows, projectRows, studentRows] = await Promise.all([
     $fetch<SemesterRead[]>('/api/semesters'),
     $fetch<PartnerRead[]>('/api/partners'),
@@ -227,10 +297,13 @@ export async function loadDatabase() {
     }))
   )
 
+  const partnerContact = new Map(
+    partnerRows.map((p) => [p.id, p.Contacts.find((c) => c.isPrimary) ?? p.Contacts[0]])
+  )
   fill(
     partners,
     partnerRows.map((p) => {
-      const contact = p.Contacts.find((c) => c.isPrimary) ?? p.Contacts[0]
+      const contact = partnerContact.get(p.id)
       return {
         id: p.id,
         name: p.name,
@@ -246,38 +319,80 @@ export async function loadDatabase() {
     })
   )
 
+  const mentorsOf = (team: ProjectRead['Teams'][number]) =>
+    team.Memberships.filter((m) => m.isMentor).map(
+      (m) => `${m.Student.firstName} ${m.Student.lastName}`
+    )
+
   fill(
     projects,
-    projectRows.map((p) => ({
-      id: p.id,
-      name: p.name,
-      partnerId: p.partnerId,
-      status: STATUS_LABELS[p.status],
-      description: p.description,
-      skills: splitList(p.skills),
-      semesters: [...p.Teams].sort(bySemester).map((team) => code(team.semesterId)),
-    }))
+    projectRows.map((p) => {
+      const contact = partnerContact.get(p.partnerId)
+      const projectTeams = [...p.Teams].sort(bySemester)
+      return {
+        id: p.id,
+        name: p.name,
+        partnerId: p.partnerId,
+        type: TYPE_LABELS[p.type],
+        status: STATUS_LABELS[p.status],
+        description: p.description,
+        skills: splitList(p.skills),
+        semesters: projectTeams.map((team) => code(team.semesterId)),
+        mentorName: projectTeams.length ? mentorsOf(projectTeams.at(-1)!).join(', ') : '',
+        mentorEmail: '',
+        semesterDetails: projectTeams.map((team) => ({
+          semesterId: code(team.semesterId),
+          contactName: contact?.name ?? '',
+          contactEmail: contact?.email ?? '',
+          contactPhone: contact?.phone ?? '',
+          mentorName: mentorsOf(team).join(', '),
+          mentorEmail: '',
+          teamSkills: splitList(p.skills),
+        })),
+      }
+    })
   )
 
   fill(
     teams,
     projectRows.flatMap((p) =>
-      p.Teams.map((team) => ({
-        projectId: p.id,
-        semesterId: code(team.semesterId),
-        studentIds: team.Memberships.filter((m) => !m.isMentor).map((m) => m.studentId),
-        mentorNames: team.Memberships.filter((m) => m.isMentor).map(
-          (m) => `${m.Student.firstName} ${m.Student.lastName}`
-        ),
-      }))
+      p.Teams.map((team) => {
+        const members = team.Memberships.filter((m) => !m.isMentor)
+        return {
+          recordId: team.id,
+          projectId: p.id,
+          semesterId: code(team.semesterId),
+          studentIds: members.map((m) => m.studentId),
+          mentorNames: mentorsOf(team),
+          meetingDay: DAY_LABELS[team.meetingDay],
+          membershipIds: Object.fromEntries(members.map((m) => [m.studentId, m.id])),
+        }
+      })
     )
   )
 
+  const placed = new Set(teams.flatMap((t) => t.studentIds.map((id) => `${id}:${t.semesterId}`)))
   fill(
     students,
     studentRows.map((s) => {
       const enrollments = [...s.Enrollments].sort(bySemester)
+      const detailFor = (e: EnrollmentRead): StudentEnrollment => ({
+        gender: GENDER_LABELS[e.gender],
+        major: e.major,
+        year: YEAR_LABELS[e.year],
+        class: YEAR_LABELS[e.year],
+        skills: e.skills ?? [],
+        meetingDay: DAY_LABELS[e.meetingDay],
+        courseEnrollment: courseLabel(e.class) ?? null,
+        participationStatus: placed.has(`${s.id}:${code(e.semesterId)}`)
+          ? 'Assigned'
+          : 'Unassigned',
+        enrollmentId: e.id,
+      })
       const latest = enrollments.at(-1)
+      const latestDetail: StudentEnrollment = latest
+        ? detailFor(latest)
+        : { gender: '', major: '', year: '', class: '', skills: [], meetingDay: '' }
       return {
         id: s.id,
         name: `${s.firstName} ${s.lastName}`,
@@ -285,20 +400,21 @@ export async function loadDatabase() {
         lastName: s.lastName,
         netID: s.netID,
         email: s.email ?? '',
-        enrollmentId: latest?.id,
+        raceEthnicity: '',
+        ...latestDetail,
         enrollmentSemester: latest && code(latest.semesterId),
-        gender: latest ? GENDER_LABELS[latest.gender] : '',
-        major: latest?.major ?? '',
-        year: latest ? YEAR_LABELS[latest.year] : '',
-        class: latest ? YEAR_LABELS[latest.year] : '',
-        skills: latest?.skills ?? [],
         semesters: enrollments.map((e) => code(e.semesterId)),
         courseBySemester: Object.fromEntries(
-          enrollments.map((e) => [code(e.semesterId), COURSE_LABELS[e.class]])
+          enrollments.flatMap((e) => {
+            const course = courseLabel(e.class)
+            return course ? [[code(e.semesterId), course]] : []
+          })
+        ),
+        enrollmentDetails: Object.fromEntries(
+          enrollments.map((e) => [code(e.semesterId), detailFor(e)])
         ),
         projects: s.Memberships.filter((m) => !m.isMentor).map((m) => m.Team.projectId),
         isMentor: s.isMentor,
-        courseEnrollment: latest && COURSE_LABELS[latest.class],
       }
     })
   )
@@ -318,6 +434,7 @@ export async function loadDatabase() {
   const enrolled = new Set(students.flatMap((s) => s.semesters))
   latestSemesterId.value =
     [...semesters].reverse().find((s) => enrolled.has(s.id))?.id ?? semesters.at(-1)?.id ?? 'all'
+  databaseVersion.value++
 }
 
 export const getPartnerById = (id: string) => partners.find((p) => p.id === id)
@@ -332,9 +449,20 @@ export const getClassStanding = (year: string) =>
     '4th Year': 'Senior',
   })[year] ??
   (year || 'Not enrolled')
-export const getStudentCourse = (student: Student) => student.courseEnrollment ?? 'Not enrolled'
+export const getStudentCourse = (student: Student) => student.courseEnrollment ?? 'Unknown'
 /** Mentors on a project's team that semester, or '' when none are recorded. */
 export const getMentorNames = (projectId: string, semesterId: string) =>
   teams
     .find((team) => team.projectId === projectId && team.semesterId === semesterId)
     ?.mentorNames.join(', ') ?? ''
+
+/** The student with the class details from the latest selected semester they were enrolled in. */
+export function getStudentForSemester(student: Student, selection: string | string[]): Student {
+  if (selection === 'all') return student
+  const selected = typeof selection === 'string' ? [selection] : selection
+  const semester = semesters
+    .filter((item) => selected.includes(item.id) && student.semesters.includes(item.id))
+    .at(-1)
+  const details = semester && student.enrollmentDetails?.[semester.id]
+  return details ? { ...student, ...details } : student
+}

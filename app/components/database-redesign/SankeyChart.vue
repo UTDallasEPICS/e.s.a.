@@ -1,161 +1,126 @@
 <script setup lang="ts">
-  import { computed } from 'vue'
-  import type { SankeyPresentation } from './aiResultView'
+  /**
+   * Purpose
+   * Render the sankey chart part of the ESA interface.
+   * 
+   * Inputs
+   * - The component’s props, shared state, and any user actions it handles.
+   * 
+   * Outputs
+   * - Rendered controls or content, plus events exposed to the parent where applicable.
+   * 
+   * Pseudocode
+   * Read the inputs → prepare values for display → render the template → respond to user actions.
+   */
+import { computed, useId } from 'vue'
+import type { SankeyPresentation } from './aiResultPresentation'
 
-  const props = defineProps<{ data: SankeyPresentation }>()
+// Use defineProps to initialize props.
+const props = defineProps<{ data: SankeyPresentation }>()
+// Use useId to initialize titleId.
+const titleId = useId()
+// Recalculate diagram when the values it reads change.
+const diagram = computed(() => {
+  // Use props.data.links.filter to initialize links.
+  const links = props.data.links.filter(link => Number.isFinite(link.value) && link.value > 0)
+  // Define sources for the steps below.
+  const sources = [...new Set(links.map(link => link.source))]
+  // Define targets for the steps below.
+  const targets = [...new Set(links.map(link => link.target))]
+  // Use Math.max to initialize height.
+  const height = Math.max(280, Math.max(sources.length, targets.length) * 32 + 40)
+  // Define gap for the steps below.
+  const gap = 12
+  // Use links.reduce to initialize total.
+  const total = links.reduce((sum, link) => sum + link.value, 0)
+  // Check whether !total before running this branch.
+  if (!total) return { height, nodes: [], paths: [] }
+  // Use Math.min to initialize space.
+  const space = Math.min(height - 40 - gap * Math.max(0, sources.length - 1), height - 40 - gap * Math.max(0, targets.length - 1))
+  // Define scale for the steps below.
+  const scale = space / total
 
-  const colorMode = useColorMode()
-  const palette = computed(() => CHART_PALETTE[colorMode.value === 'dark' ? 'dark' : 'light'])
-
-  const layout = computed(() => {
-    const sourceTotals = new Map<string, number>()
-    const targetTotals = new Map<string, number>()
-    for (const link of props.data.links) {
-      sourceTotals.set(link.source, (sourceTotals.get(link.source) ?? 0) + link.value)
-      targetTotals.set(link.target, (targetTotals.get(link.target) ?? 0) + link.value)
-    }
-    const sources = [...sourceTotals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    const targets = [...targetTotals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    const width = 960
-    const height = Math.min(1400, Math.max(360, Math.max(sources.length, targets.length) * 28 + 40))
-    const gap = 7
-    const available = height - 40
-    const sourceSpace = available - gap * Math.max(0, sources.length - 1)
-    const targetSpace = available - gap * Math.max(0, targets.length - 1)
-    const sourceTotal = sources.reduce((sum, [, value]) => sum + value, 0)
-    const targetTotal = targets.reduce((sum, [, value]) => sum + value, 0)
-    const scale = Math.min(sourceSpace / sourceTotal, targetSpace / targetTotal)
-    const nodeWidth = 14
-    const sourceX = 176
-    const targetX = 770
-
-    function makeNodes(entries: Array<[string, number]>, x: number, side: 'source' | 'target') {
-      let y = 20
-      return entries.map(([label, total], index) => {
-        const node = {
-          label,
-          total,
-          x,
-          y,
-          width: nodeWidth,
-          height: total * scale,
-          side,
-          color: palette.value[index % palette.value.length]!,
-        }
-        y += node.height + gap
-        return node
-      })
-    }
-
-    const sourceNodes = makeNodes(sources, sourceX, 'source')
-    const targetNodes = makeNodes(targets, targetX, 'target')
-    const sourceByLabel = new Map(sourceNodes.map((node) => [node.label, node]))
-    const targetByLabel = new Map(targetNodes.map((node) => [node.label, node]))
-    const sourceOffsets = new Map<string, number>()
-    const targetOffsets = new Map<string, number>()
-    const ribbons = props.data.links.flatMap((link) => {
-      const source = sourceByLabel.get(link.source)
-      const target = targetByLabel.get(link.target)
-      if (!source || !target) return []
-      const sourceOffset = sourceOffsets.get(link.source) ?? 0
-      const targetOffset = targetOffsets.get(link.target) ?? 0
-      const ribbonHeight = link.value * scale
-      sourceOffsets.set(link.source, sourceOffset + ribbonHeight)
-      targetOffsets.set(link.target, targetOffset + ribbonHeight)
-      const y0 = source.y + sourceOffset
-      const y1 = y0 + ribbonHeight
-      const y2 = target.y + targetOffset
-      const y3 = y2 + ribbonHeight
-      const startX = source.x + source.width
-      const endX = target.x
-      const curve = (endX - startX) * 0.48
-      return [
-        {
-          key: `${link.source}:${link.target}`,
-          path: `M ${startX} ${y0} C ${startX + curve} ${y0}, ${endX - curve} ${y2}, ${endX} ${y2} L ${endX} ${y3} C ${endX - curve} ${y3}, ${startX + curve} ${y1}, ${startX} ${y1} Z`,
-          color: source.color,
-          value: link.value,
-        },
-      ]
+  // Define the helper that will column.
+  function column(names: string[], side: 'source' | 'target') {
+    // Define y for the steps below.
+    let y = 20
+    // Pass names.map((name, index) => { const value = links.filter(link => link[side] === name).reduce((sum, li back to the caller.
+    return names.map((name, index) => {
+      // Use links.filter(link => link[side] === name).reduce to initialize value.
+      const value = links.filter(link => link[side] === name).reduce((sum, link) => sum + link.value, 0)
+      // Define node for the steps below.
+      const node = { name, value, y, height: value * scale, x: side === 'source' ? 220 : 650, side, color: `hsl(${index * 137.5 % 360} 48% 40%)`, used: 0 }
+      y += node.height + gap
+      // Pass node back to the caller.
+      return node
     })
+  }
 
-    return { width, height, sourceNodes, targetNodes, ribbons }
+  // Use column to initialize left.
+  const left = column(sources, 'source')
+  // Use column to initialize right.
+  const right = column(targets, 'target')
+  // Use links.map to initialize paths.
+  const paths = links.map(link => {
+    // Define source for the steps below.
+    const source = left.find(node => node.name === link.source)!
+    // Define target for the steps below.
+    const target = right.find(node => node.name === link.target)!
+    // Define thickness for the steps below.
+    const thickness = link.value * scale
+    // Define start for the steps below.
+    const start = source.y + source.used
+    // Define end for the steps below.
+    const end = target.y + target.used
+    source.used += thickness
+    target.used += thickness
+    // Pass { label: `${link.source} → ${link.target}: ${link.value} ${props.data.valueLabel}`, color: source.co back to the caller.
+    return {
+      label: `${link.source} → ${link.target}: ${link.value} ${props.data.valueLabel}`,
+      color: source.color,
+      d: `M 234 ${start} C 442 ${start}, 442 ${end}, 650 ${end} L 650 ${end + thickness} C 442 ${end + thickness}, 442 ${start + thickness}, 234 ${start + thickness} Z`,
+    }
   })
+  // Pass { height, nodes: [...left, ...right], paths } back to the caller.
+  return { height, nodes: [...left, ...right], paths }
+})
+
+// Define the helper that will short label.
+function shortLabel(value: string) {
+  // Pass value.length > 29 ? value.slice(0, 28) + '…' : value back to the caller.
+  return value.length > 29 ? value.slice(0, 28) + '…' : value
+}
 </script>
 
 <template>
-  <div style="width: 100%; max-height: 560px; overflow: auto; margin: 8px 0 24px">
-    <svg
-      :viewBox="`0 0 ${layout.width} ${layout.height}`"
-      role="img"
-      :aria-label="`Sankey diagram from ${data.sourceLabel} to ${data.targetLabel}, weighted by ${data.valueLabel}`"
-      style="display: block; width: 100%; min-width: 680px; height: auto"
-    >
-      <text
-        x="176"
-        y="14"
-        text-anchor="end"
-        fill="var(--ui-text-muted)"
-        font-size="13"
-        font-weight="600"
-      >
-        {{ data.sourceLabel }}
-      </text>
-      <text
-        x="788"
-        y="14"
-        text-anchor="start"
-        fill="var(--ui-text-muted)"
-        font-size="13"
-        font-weight="600"
-      >
-        {{ data.targetLabel }}
-      </text>
-      <g v-for="ribbon in layout.ribbons" :key="ribbon.key">
-        <path :d="ribbon.path" :fill="ribbon.color" fill-opacity="0.36">
-          <title>{{ ribbon.value.toLocaleString() }}</title>
+  <figure class="sankey-result">
+    <figcaption>{{ data.sourceLabel }} → {{ data.targetLabel }} · {{ data.valueLabel }}</figcaption>
+    <p v-if="!diagram.paths.length">No positive values to display.</p>
+    <div v-else class="sankey-scroll">
+      <svg :viewBox="'0 0 900 ' + diagram.height" role="img" :aria-labelledby="titleId">
+        <title :id="titleId">{{ data.valueLabel }} flowing from {{ data.sourceLabel }} to {{ data.targetLabel }}</title>
+        <path v-for="(path, index) in diagram.paths" :key="index" :d="path.d" :fill="path.color" fill-opacity="0.35">
+          <title>{{ path.label }}</title>
         </path>
-      </g>
-      <g v-for="node in layout.sourceNodes" :key="`source-${node.label}`">
-        <rect
-          :x="node.x"
-          :y="node.y"
-          :width="node.width"
-          :height="node.height"
-          :fill="node.color"
-          rx="2"
-        />
-        <text
-          :x="node.x - 9"
-          :y="node.y + node.height / 2"
-          text-anchor="end"
-          dominant-baseline="middle"
-          fill="var(--ui-text-highlighted)"
-          font-size="12"
-        >
-          {{ node.label }} · {{ node.total.toLocaleString() }}
-        </text>
-      </g>
-      <g v-for="node in layout.targetNodes" :key="`target-${node.label}`">
-        <rect
-          :x="node.x"
-          :y="node.y"
-          :width="node.width"
-          :height="node.height"
-          :fill="node.color"
-          rx="2"
-        />
-        <text
-          :x="node.x + node.width + 9"
-          :y="node.y + node.height / 2"
-          text-anchor="start"
-          dominant-baseline="middle"
-          fill="var(--ui-text-highlighted)"
-          font-size="12"
-        >
-          {{ node.label }} · {{ node.total.toLocaleString() }}
-        </text>
-      </g>
-    </svg>
-  </div>
+        <g v-for="node in diagram.nodes" :key="node.side + node.name">
+          <rect :x="node.x" :y="node.y" width="14" :height="node.height" :fill="node.color">
+            <title>{{ node.name }} · {{ node.value }} {{ data.valueLabel }}</title>
+          </rect>
+          <text :x="node.side === 'source' ? 210 : 674" :y="node.y + node.height / 2"
+            :text-anchor="node.side === 'source' ? 'end' : 'start'" dominant-baseline="middle">
+            {{ shortLabel(node.name) }}
+            <title>{{ node.name }}</title>
+          </text>
+        </g>
+      </svg>
+    </div>
+  </figure>
 </template>
+
+<style scoped>
+.sankey-result { margin: 16px 0; }
+figcaption { margin-bottom: 10px; font-weight: 600; }
+.sankey-scroll { overflow-x: auto; }
+svg { display: block; width: 100%; min-width: 680px; }
+text { font-size: 12px; fill: currentColor; }
+</style>

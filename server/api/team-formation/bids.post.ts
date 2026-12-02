@@ -392,7 +392,7 @@ export default defineEventHandler(async (event) => {
         select: { id: true, netID: true },
       })
       if (
-        standIn?.netID.startsWith('nobid-') &&
+        standIn?.netID?.startsWith('nobid-') &&
         !(await prisma.student.findUnique({ where: { netID }, select: { id: true } }))
       ) {
         await prisma.student.update({ where: { id: standIn.id }, data: { netID } })

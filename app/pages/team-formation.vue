@@ -800,7 +800,7 @@
     {
       id: string
       name: string
-      netID: string
+      netID: string | null
       major: string
       placedProject: string | null
       assignedProject: string | null
@@ -1293,7 +1293,7 @@
         label: `${m.Student.firstName} ${m.Student.lastName}`,
         suffix: t.projectName,
         icon: 'i-heroicons-user',
-        keys: [`${m.Student.firstName} ${m.Student.lastName}`, m.Student.netID],
+        keys: [`${m.Student.firstName} ${m.Student.lastName}`, m.Student.netID ?? ''],
         onSelect: () => showStudent(m.studentId, t.id),
       }))
     )
