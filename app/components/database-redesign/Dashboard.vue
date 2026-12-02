@@ -174,8 +174,8 @@
   const colorMode = useColorMode()
   const chartColors = computed(() =>
     colorMode.value === 'dark'
-      ? { series: CHART_PALETTE.dark, text: '#a3adba', grid: '#39424f', card: '#20262f' }
-      : { series: CHART_PALETTE.light, text: '#616b7a', grid: '#dde1e7', card: '#ffffff' }
+      ? { series: CHART_PALETTE.dark, text: '#f1f7ee', grid: '#49624c', card: '#18251a' }
+      : { series: CHART_PALETTE.light, text: '#1a3a1a', grid: '#d5dfd0', card: '#ffffff' }
   )
   const aiAnalyticsChartType = computed<AIChartType>(() =>
     aiAnalyticsView.value === 'table' || aiAnalyticsView.value === 'summary'
@@ -342,7 +342,7 @@
       plugins: {
         legend: { display: showLegend, position: 'right', labels: { color: chartColors.value.text } },
         tooltip: {
-          backgroundColor: '#1f2937',
+          backgroundColor: '#122612',
           titleColor: '#ffffff',
           bodyColor: '#ffffff',
           padding: 12,

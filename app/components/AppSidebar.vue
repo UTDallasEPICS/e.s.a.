@@ -36,8 +36,8 @@
     v-model:open="menuOpen"
     collapsible
     :toggle="false"
-    class="bg-default sticky top-0 h-svh"
-    :ui="{ footer: 'flex-col items-stretch gap-1 border-t border-default' }"
+    class="esa-nav dark bg-default sticky top-0 h-svh"
+    :ui="{ content: 'esa-nav dark bg-default', footer: 'flex-col items-stretch gap-1 border-t border-default' }"
   >
     <template #header="{ collapsed, collapse }">
       <NuxtLink
