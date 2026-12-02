@@ -30,13 +30,33 @@ for (const [device, size] of Object.entries(SIZES)) {
   }
 }
 
-test('a long project name does not stretch its column', async ({ board, page }) => {
+for (const [device, size] of Object.entries(SIZES)) {
+  for (const view of VIEWS) {
+    test(`${device}, ${view}: every column is the same width`, async ({ board, page }) => {
+      await page.setViewportSize(size)
+      await board.open([...ALL], view)
+      const widths = await page
+        .locator('table:has(tr[draggable=true]) thead th')
+        .evaluateAll((ths) => ths.slice(1).map((th) => th.getBoundingClientRect().width))
+      expect(widths.length).toBeGreaterThan(1)
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1)
+    })
+  }
+}
+
+test('hovering a cut-off project name shows all of it', async ({ board, page }) => {
   await page.setViewportSize(SIZES.desktop)
-  await board.open(['unbroken', 'short'])
-  const widths = await page
-    .locator('thead th[draggable=true]')
-    .evaluateAll((ths) => ths.map((th) => th.getBoundingClientRect().width))
-  expect(widths[0]! / widths[1]!).toBeLessThan(1.8)
+  await board.open(['long', 'short'])
+  const name = (key: 'long' | 'short') =>
+    page.locator('thead th[draggable=true]').getByText(PROJECTS[key], { exact: true })
+  const label = page.locator('[data-slot=content] > [data-slot=text]')
+  await name('short').hover()
+  await page.waitForTimeout(300)
+  await expect(label).toHaveCount(0)
+  await name('long').hover()
+  await expect(label).toContainText(PROJECTS.long)
+  await name('short').hover()
+  await expect(label).toHaveCount(0)
 })
 
 for (const view of VIEWS) {

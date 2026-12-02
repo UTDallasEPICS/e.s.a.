@@ -1748,6 +1748,13 @@
       )
     )
   )
+  // The full project name pops up on hover only when its column cuts it off.
+  const fullNameTeamId = ref<string | null>(null)
+  function showFullName(e: PointerEvent, teamId: string) {
+    const el = e.currentTarget as HTMLElement
+    fullNameTeamId.value = el.scrollWidth > el.clientWidth ? teamId : null
+  }
+
   const workbenchColspan = computed(
     () => 1 + (workbenchView.value === 'projects' ? workbenchTeams.value.length : pickColumns.value)
   )
@@ -3521,12 +3528,21 @@
           v-if="workbenchTeams.length"
           class="relative overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
         >
-          <table class="w-full border-separate border-spacing-0 text-sm">
+          <!-- Fixed layout: every column after Student is the same width, whatever is in it. -->
+          <table
+            class="w-full min-w-[calc(9rem+var(--columns))] table-fixed border-separate border-spacing-0 text-sm sm:min-w-[calc(14rem+var(--columns))]"
+            :style="{
+              '--columns':
+                workbenchView === 'projects'
+                  ? `${workbenchTeams.length * 10}rem`
+                  : `${pickColumns * 6.5}rem`,
+            }"
+          >
             <thead>
               <tr>
                 <th
                   scope="col"
-                  class="sticky left-0 z-20 border-b sm:min-w-44 border-gray-200 bg-white px-3 py-2 text-left align-bottom font-medium dark:border-gray-800 dark:bg-gray-900"
+                  class="sticky left-0 z-20 w-36 border-b border-gray-200 sm:w-56 bg-white px-3 py-2 text-left align-bottom font-medium dark:border-gray-800 dark:bg-gray-900"
                 >
                   Student
                   <span class="block text-xs font-normal text-gray-500 max-sm:hidden">
@@ -3542,7 +3558,7 @@
                     v-for="n in pickColumns"
                     :key="n"
                     scope="col"
-                    class="min-w-26 border-b border-l border-gray-200 px-2 py-2 text-left align-bottom font-medium dark:border-gray-800"
+                    class="border-b border-l border-gray-200 px-2 py-2 text-left align-bottom font-medium dark:border-gray-800"
                   >
                     <span class="flex items-center gap-1.5">
                       <span :class="['size-2.5 rounded-full', pickLevel(n).bar]" aria-hidden="true" />
@@ -3556,7 +3572,7 @@
                   scope="col"
                   draggable="true"
                   :class="[
-                    'min-w-40 border-b border-l border-gray-200 px-2 py-2 text-left align-top font-normal transition-colors dark:border-gray-800',
+                    'border-b border-l border-gray-200 px-2 py-2 text-left align-top font-normal transition-colors dark:border-gray-800',
                     boardDropTarget === team.id
                       ? 'bg-primary-50 ring-2 ring-inset ring-primary-500 dark:bg-primary-950/40'
                       : teamColor(team.id).tint,
@@ -3570,7 +3586,21 @@
                   <div class="flex items-start justify-between gap-1">
                     <span :class="['flex min-w-0 items-center gap-1.5 font-semibold', teamColor(team.id).text]">
                       <span :class="['size-2.5 shrink-0 rounded-full', teamColor(team.id).dot]" />
-                      <span class="max-w-52 truncate" :title="team.projectName">{{ team.projectName }}</span>
+                      <UTooltip
+                        :text="team.projectName"
+                        :open="fullNameTeamId === team.id"
+                        :content="{ side: 'top' }"
+                        :ui="{ content: 'h-auto max-w-80 py-1.5', text: 'whitespace-normal' }"
+                      >
+                        <span
+                          class="truncate"
+                          @pointerenter="showFullName($event, team.id)"
+                          @pointerleave="fullNameTeamId = null"
+                          @pointerdown="fullNameTeamId = null"
+                        >
+                          {{ team.projectName }}
+                        </span>
+                      </UTooltip>
                     </span>
                     <UButton
                       icon="i-heroicons-x-mark"
