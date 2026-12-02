@@ -154,7 +154,7 @@
             width: 28px;
             height: 28px;
             border-radius: 50%;
-            background: var(--ui-text-highlighted);
+            background: var(--ui-primary);
             color: var(--ui-bg);
             display: flex;
             align-items: center;
@@ -175,7 +175,7 @@
             width: 28px;
             height: 28px;
             border-radius: 50%;
-            background: var(--ui-text-highlighted);
+            background: var(--ui-primary);
             color: var(--ui-bg);
             display: flex;
             align-items: center;
@@ -204,7 +204,7 @@
         @click="send"
         style="
           padding: 10px 20px;
-          background: var(--ui-text-highlighted);
+          background: var(--ui-primary);
           color: var(--ui-bg);
           border: none;
           border-radius: 8px;

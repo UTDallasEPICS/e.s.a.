@@ -104,13 +104,13 @@
           "
         >
           <div>
-            <div class="mono" style="font-weight: 700; font-size: 16px; color: var(--ui-success)">
+            <div class="mono" style="font-weight: 700; font-size: 16px; color: var(--ui-text-highlighted)">
               {{ partnerProjects(partner.id).length }}
             </div>
             <div style="font-size: 11px; color: var(--ui-text-muted)">total projects</div>
           </div>
           <div>
-            <div class="mono" style="font-weight: 700; font-size: 16px; color: var(--ui-primary)">
+            <div class="mono" style="font-weight: 700; font-size: 16px; color: var(--ui-text-highlighted)">
               {{ partnerStudentCount(partner.id) }}
             </div>
             <div style="font-size: 11px; color: var(--ui-text-muted)">total students</div>

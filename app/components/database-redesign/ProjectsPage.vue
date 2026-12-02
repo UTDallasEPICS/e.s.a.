@@ -323,7 +323,7 @@
           </div>
           <div style="display: flex; gap: 20px; align-items: center">
             <div style="text-align: center">
-              <div class="mono" style="font-weight: 700; font-size: 18px; color: var(--ui-primary)">
+              <div class="mono" style="font-weight: 700; font-size: 18px; color: var(--ui-text-highlighted)">
                 {{ pr.semesters.length }}
               </div>
               <div style="font-size: 10.5px; color: var(--ui-text-muted)">semesters</div>

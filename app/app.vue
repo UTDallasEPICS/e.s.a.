@@ -11,14 +11,14 @@
 <template>
   <UApp>
     <div
-      class="flex min-h-screen bg-white text-gray-900 transition-colors duration-300 dark:bg-gray-900 dark:text-gray-100"
+      class="flex min-h-screen bg-muted text-default transition-colors duration-300"
     >
       <AppSidebar v-if="showMenu" />
 
       <div class="flex min-w-0 flex-1 flex-col">
         <header
           v-if="showTopBar"
-          class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-gray-200 bg-white/75 px-3 backdrop-blur-md lg:hidden dark:border-gray-800 dark:bg-gray-900/75"
+          class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-default bg-default/75 px-3 backdrop-blur-md lg:hidden"
         >
           <UButton
             icon="i-heroicons-bars-3"
@@ -28,7 +28,7 @@
             @click="menuOpen = true"
           />
           <NuxtLink to="/" class="flex items-center gap-2 text-lg font-bold">
-            <UIcon name="i-heroicons-cube-transparent" class="size-7 text-primary-500" />
+            <UIcon name="i-heroicons-cube-transparent" class="size-7 text-utd" />
             <span>ESA</span>
           </NuxtLink>
         </header>

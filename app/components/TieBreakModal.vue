@@ -174,7 +174,7 @@
         </div>
 
         <div v-if="loading" class="py-8 text-center text-sm text-gray-500">Loading…</div>
-        <div v-else-if="error" class="rounded-lg border border-red-500/40 p-3 text-sm text-red-500">{{ error }}</div>
+        <div v-else-if="error" class="rounded-lg border border-red-500/40 p-3 text-sm text-error">{{ error }}</div>
 
         <template v-else-if="report">
         <UAlert
@@ -241,7 +241,7 @@
                             Here{{ c.locked ? ' (locked)' : '' }}
                           </UBadge>
                           <span v-else-if="c.placedAt" class="text-gray-500">{{ c.placedAt }}</span>
-                          <span v-else class="text-amber-500">No team</span>
+                          <span v-else class="text-warning">No team</span>
                         </td>
                         <td class="px-2 py-1.5 text-gray-500">{{ c.why ?? '' }}</td>
                       </tr>
@@ -277,7 +277,7 @@
                     <td class="px-2 py-1.5">{{ s.className }}</td>
                     <td class="px-2 py-1.5">
                       <span v-if="s.topChoice">{{ s.topChoice }}</span>
-                      <span v-else class="text-amber-500">No bid</span>
+                      <span v-else class="text-warning">No bid</span>
                     </td>
                     <td class="px-2 py-1.5 text-gray-500">{{ s.skills || 'none' }}</td>
                   </tr>

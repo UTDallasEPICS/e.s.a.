@@ -1,11 +1,12 @@
-// EPICS lives at UT Dallas, so the one accent is UTD orange ("comet", defined in
-// assets/css/main.css) on true neutral greys rather than Nuxt UI's stock green
-// on slate, which read as a template.
+// One blue ("azure") for anything you can press or have selected, on cool greys
+// ("ink"); both scales are in assets/css/main.css. Green, amber and red are left
+// for status, and UT Dallas orange for the logo.
 export default defineAppConfig({
   ui: {
     colors: {
-      primary: 'comet',
-      neutral: 'neutral',
+      primary: 'azure',
+      neutral: 'ink',
+      warning: 'amber',
     },
   },
 })

@@ -80,7 +80,7 @@ top bar with ≡ and the logo opens it instead; Team Formation skips that bar be
 
 | Element      | Component                            | Behavior                                                     |
 | ------------ | ------------------------------------ | ------------------------------------------------------------ |
-| Logo         | `NuxtLink` + `UIcon` (cube, primary) | "ESA" wordmark; navigates to `/`                              |
+| Logo         | `NuxtLink` + `UIcon` (cube, UTD orange) | "ESA" wordmark; navigates to `/`                              |
 | Navigation   | `AppSidebar.vue`                     | See §2.1                                                      |
 | Theme toggle | `UButton` (ghost, neutral)           | In the side menu's footer; toggles `useColorMode()` between light/dark; icon is sun/moon |
 
@@ -89,8 +89,18 @@ Container width is widened globally to `--ui-container: 95%` (`app/assets/css/ma
 
 | Shell state | Trigger                   | Appearance                              |
 | ----------- | ------------------------- | --------------------------------------- |
-| Light       | `colorMode !== 'dark'`    | White surfaces, sun icon on the toggle   |
-| Dark        | `colorMode === 'dark'`    | `gray-900` surfaces, moon icon on toggle |
+| Light       | `colorMode !== 'dark'`    | Light grey page, white cards, sun icon on the toggle |
+| Dark        | `colorMode === 'dark'`    | Dark grey page, lighter cards (never black), off-white text, moon icon on toggle |
+
+**Colour.** Tokens live in `app/assets/css/main.css`; `app/app.config.ts` picks the scales.
+
+- The page is `bg-muted`, cards and tables are `bg-default`, raised parts are `bg-elevated`. Dark mode gets lighter with
+  each layer.
+- Blue (`primary`) means something you can press or have selected. Green, amber and red (`success`, `warning`, `error`)
+  are only for status. UT Dallas orange is only the logo.
+- Use the tokens (`text-muted`, `text-warning`, `border-default`) rather than raw colours, so both modes stay readable:
+  text needs 4.5:1 contrast (WCAG AA).
+- Charts take their series colours from `app/utils/chartPalette.ts`.
 
 ### 1.2 Routes
 
@@ -919,8 +929,12 @@ back** clears it. Which teams are up is kept in the URL (`bench=`), so a refresh
 
 | Feature            | What it does                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------- |
-| Table              | One coloured column per project; students are rows, grouped by the project they're on. Each cell is their pick for that column: ↑ higher than now, ↓ lower, — not picked, pin = here now |
-| Move a student     | Click a cell, or drag the row onto a column (while dragging, each column shows their pick for it). Moves right away with a 10-second **Undo** notice. A move that breaks a rule (team size, 3200 range, a locked student) asks first; a lower pick alone doesn't |
+| Two views          | Students are rows, grouped by the project they're on; a toggle (remembered in a cookie) changes what's across |
+| By project         | One column per Workbench project. Each cell is that student's pick for it: pin = here now, ↑ = they'd rather be there, — = not picked. Pointing at a cell shows their pick now → after |
+| By student         | One column per pick (1st, 2nd, …). Each row is that student's ranking, with the project's size ("4/6", "full"), where they are now filled in. Clicking a pick moves them there, even to a team that isn't up; that team then comes up. Locked teams can't be picked |
+| Preference colours | Green 1st, blue 2nd, amber 3rd, red 4th or lower, grey not picked, the same as Finalize. Filled = here now, pale = somewhere they could go. The key above the table counts the Workbench students at each level |
+| Moved since        | Under the Workbench: every student on a different team than in the version the board came from, from → to with both picks, and **Put back**. Their row says "moved from …" too |
+| Move a student     | Click a cell, or drag the row onto a column or a group (while dragging, each column shows their pick for it). Moves right away with a 10-second **Undo** notice. A move that breaks a rule (team size, 3200 range, a locked student) asks first; a lower pick alone doesn't |
 | Compare / swap     | Click a student's name to see their major and full ranking. Click a student on another Workbench team to preview a swap: both students' rank before → after, plus warnings (team size, 3200 limits). Warnings never block; **Confirm swap** is staff's call |
 | Spotlight          | With one student clicked, the teams they ranked move to the front of All teams in rank order with a "1st choice"-style badge, and the rest fade back |
 | Their preferences  | A bar at the top lists the clicked student's ranked choices; click one to bring that team up. × clears it |
@@ -928,7 +942,9 @@ back** clears it. Which teams are up is kept in the URL (`bench=`), so a refresh
 | Team **Lock**      | Locks every student on the team; it goes back to the grid as a project                        |
 | Improve            | For each student, the best higher-ranked team they can actually get onto, by a straight move or a swap with someone no worse off. Never moves anyone to a team they ranked lower and never touches locked students. When there's no fix it says why. A fix brings both teams up |
 
-The Workbench card also spells out any ⚠ warning under its counts. A moved student keeps their lock state.
+The Workbench card also spells out any ⚠ warning under its counts. A moved student keeps their lock state,
+taken from the database. A swap saves both students or neither (`POST /api/team-formation/swap`), and a padlock never
+moves anyone: it is refused if the student has been moved since the page loaded.
 
 #### 4.4.5 Versions
 

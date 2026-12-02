@@ -11,7 +11,7 @@
   <UPopover v-model:open="open" mode="hover" :open-delay="150" :content="{ side: 'top' }">
     <button
       type="button"
-      class="inline-flex shrink-0 align-middle text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+      class="inline-flex shrink-0 align-middle text-dimmed hover:text-gray-600 dark:hover:text-gray-200"
       :aria-label="text"
       @click.stop="open = !open"
     >

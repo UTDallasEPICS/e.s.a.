@@ -1,20 +1,20 @@
 /* Shivani's database redesign, re-themed to match the rest of ESA.
    Every colour points at a Nuxt UI token, so light/dark follow the app's
-   colour mode and the green primary. Everything is scoped under .db-redesign
+   colour mode. Everything is scoped under .db-redesign
    so none of it leaks into other pages. */
 .db-redesign {
-  --background: var(--ui-bg);
+  --background: var(--ui-bg-muted);
   --foreground: var(--ui-text);
   --card: var(--ui-bg);
   --card-foreground: var(--ui-text);
   --primary: var(--ui-text-highlighted);
-  --primary-foreground: var(--ui-bg);
+  --primary-foreground: var(--ui-text-inverted);
   --secondary: var(--ui-bg-elevated);
   --secondary-foreground: var(--ui-text);
   --muted: var(--ui-bg-accented);
   --muted-foreground: var(--ui-text-muted);
   --accent: var(--ui-primary);
-  --accent-foreground: var(--ui-bg);
+  --accent-foreground: var(--ui-text-inverted);
   --border: var(--ui-border);
   --ring: var(--ui-primary);
   --radius: calc(var(--ui-radius) * 1.5);
@@ -219,8 +219,8 @@
 
   .semester-all-button:hover,
   .semester-all-button.active {
-    border-color: var(--primary);
-    background: var(--primary);
+    border-color: var(--ui-primary);
+    background: var(--ui-primary);
     color: var(--primary-foreground);
   }
 
@@ -246,23 +246,12 @@
 
   .metric-value {
     margin-bottom: 4px;
+    color: var(--primary);
     font-variant-numeric: tabular-nums;
     font-size: 28px;
     font-weight: 700;
   }
 
-  .metric-accent {
-    color: var(--accent);
-  }
-  .metric-green {
-    color: var(--ui-success);
-  }
-  .metric-gold {
-    color: var(--ui-warning);
-  }
-  .metric-teal {
-    color: #0f766e;
-  }
 
   .metric-label {
     color: var(--primary);
@@ -603,7 +592,7 @@
     padding: 8px 14px;
     border: 0;
     border-radius: var(--radius);
-    background: var(--primary);
+    background: var(--ui-primary);
     color: var(--primary-foreground);
     cursor: pointer;
     font: inherit;
@@ -713,8 +702,8 @@
   }
 
   .semester-tab.active {
-    border-color: var(--primary);
-    background: var(--primary);
+    border-color: var(--ui-primary);
+    background: var(--ui-primary);
     color: var(--primary-foreground);
   }
 
@@ -773,6 +762,7 @@
 
   .demographic-heading {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 18px;
@@ -793,6 +783,7 @@
 
   .demographic-filters {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
@@ -815,7 +806,7 @@
 
   .graph-control-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
     gap: 14px;
     padding: 16px 20px;
   }
@@ -856,6 +847,7 @@
 
   .insight-timeframe {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 20px;
@@ -1202,15 +1194,15 @@
   }
 
   .confirm-button {
-    border-color: var(--primary);
-    background: var(--primary);
+    border-color: var(--ui-primary);
+    background: var(--ui-primary);
     color: var(--primary-foreground);
   }
 
   .danger-button {
     border-color: var(--ui-error);
     background: var(--ui-error);
-    color: var(--ui-bg);
+    color: var(--ui-text-inverted);
   }
 
   .remove-button {
@@ -1620,8 +1612,8 @@
 
   /* Chat */
   .chat-bubble-user {
-    background: var(--primary);
-    color: var(--ui-bg);
+    background: var(--ui-primary);
+    color: var(--ui-text-inverted);
     border-radius: 12px 12px 2px 12px;
     padding: 10px 14px;
     max-width: 75%;

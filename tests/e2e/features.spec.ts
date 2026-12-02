@@ -1,0 +1,176 @@
+import { spawnSync } from 'node:child_process'
+import { SEMESTER, studentId, studentNames, teamId } from '../support/fixture'
+import { expect, test } from './app'
+
+const DAY = { semesterId: SEMESTER, meetingDay: 'WEDNESDAY' }
+const hasSolver = spawnSync('python3', ['-c', 'import ortools']).status === 0
+
+test.describe('Generate Teams', () => {
+  test.skip(!hasSolver, 'needs Python with ortools')
+  test.setTimeout(120_000)
+  const config = {
+    min_team_size: 4,
+    max_team_size: 6,
+    min_upperclass_per_project: 1,
+    max_upperclass_per_project: 4,
+  }
+
+  test('places everyone once, in range, and twice in a row adds nobody', async ({
+    board,
+    page,
+  }) => {
+    const locked = (await board.placements()).filter((p) => p.endsWith('locked'))
+    for (let run = 0; run < 2; run++) {
+      const res = await page.request.post('/api/team-formation/generate', {
+        data: { semesterId: SEMESTER, day: 'WEDNESDAY', config },
+        timeout: 60_000,
+      })
+      expect(res.status(), await res.text()).toBe(200)
+      const after = await board.placements()
+      expect(after.map((p) => p.split(' ')[0]).sort()).toEqual(studentNames.map(studentId).sort())
+      for (const p of locked) expect(after).toContain(p)
+      const sizes = new Map<string, number>()
+      for (const p of after) sizes.set(p.split(' ')[1]!, (sizes.get(p.split(' ')[1]!) ?? 0) + 1)
+      for (const [team, size] of sizes) {
+        expect(size, team).toBeGreaterThanOrEqual(4)
+        expect(size, team).toBeLessThanOrEqual(6)
+      }
+    }
+  })
+})
+
+test('versions: save, change, go back', async ({ board, page }) => {
+  await board.open(['unbroken', 'open'])
+  const before = await board.placements()
+  await page.getByTitle('Version history').click()
+  await page.getByRole('button', { name: 'Save as Version 1' }).click()
+  await expect(page.getByRole('button', { name: 'Saved as Version 1' })).toBeVisible()
+  await board.expectNothingCutOff()
+  // The window ignores Escape for the moment it's still saving.
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await expect(board.dialog()).toHaveCount(0, { timeout: 500 })
+  }).toPass()
+  await board.cell('Lee Mid', 'open').click()
+  await board.expectOn(studentId('Lee Mid'), 'open')
+  await expect(page.getByTitle('Version history')).toContainText('Version 1 · edited')
+
+  const list = await (
+    await page.request.get('/api/team-formation/versions', { params: DAY })
+  ).json()
+  expect(list.versions).toHaveLength(1)
+  const res = await page.request.post('/api/team-formation/versions/restore', {
+    data: { id: list.versions[0].id, saveFirst: true },
+  })
+  expect(res.ok()).toBe(true)
+  expect(await board.placements()).toEqual(before)
+})
+
+test('bid upload adds students and their picks, and again changes nothing', async ({
+  board,
+  page,
+  db,
+}) => {
+  const row = {
+    'Student Name': 'New Person',
+    'SSO ID': 'new123',
+    Classification: 'Junior',
+    Enrollment: 'EPCS 2200',
+    'School and Major': 'ECS::::Computer Science',
+    Gender: 'Female',
+    'Choice 1': 'Pond',
+    'Choice 2': 'Open Library Kiosk',
+  }
+  for (let run = 0; run < 2; run++) {
+    const res = await page.request.post('/api/team-formation/bids', {
+      params: { ...DAY, fileName: 'bids.csv' },
+      data: { rows: [row], csv: Object.keys(row).join(',') },
+    })
+    expect(res.status(), await res.text()).toBe(200)
+    const people = await db.student.findMany({
+      where: { netID: 'new123' },
+      include: {
+        Choices: { include: { Project: true }, orderBy: { rank: 'asc' } },
+        Enrollments: true,
+      },
+    })
+    expect(people).toHaveLength(1)
+    expect(people[0]!.Choices.map((c) => c.Project.name)).toEqual(['Pond', 'Open Library Kiosk'])
+    expect(people[0]!.Enrollments).toHaveLength(1)
+  }
+  expect((await board.placements()).length).toBeGreaterThanOrEqual(studentNames.length)
+})
+
+test('finalize summary counts the board', async ({ board, page }) => {
+  const res = await page.request.get('/api/team-formation/finalize-summary', {
+    params: { semesterId: SEMESTER, day: 'WEDNESDAY' },
+  })
+  expect(res.status()).toBe(200)
+  const body = await res.json()
+  expect(body.totals.students).toBe(studentNames.length)
+  expect(body.totals.placed).toBe((await board.placements()).length)
+})
+
+test('records: add, edit and delete a partner, project and student', async ({
+  board,
+  page,
+  db,
+}) => {
+  const api = page.request
+  const partner = await (await api.post('/api/partners', { data: { name: 'New Partner' } })).json()
+  const project = await (
+    await api.post('/api/projects', {
+      data: {
+        name: 'New Project',
+        description: 'd',
+        type: 'BOTH',
+        status: 'NEW',
+        repoURL: '',
+        partnerId: partner.id,
+      },
+    })
+  ).json()
+  const student = await (
+    await api.post('/api/students', { data: { netID: 'zzz1', firstName: 'Zed', lastName: 'New' } })
+  ).json()
+  expect([partner.id, project.id, student.id].every(Boolean)).toBe(true)
+  expect((await api.put(`/api/projects/${project.id}`, { data: { name: 'Renamed' } })).ok()).toBe(
+    true
+  )
+  expect((await api.put(`/api/students/${student.id}`, { data: { firstName: 'Zoe' } })).ok()).toBe(
+    true
+  )
+  expect((await db.project.findUnique({ where: { id: project.id } }))?.name).toBe('Renamed')
+  expect((await db.student.findUnique({ where: { id: student.id } }))?.firstName).toBe('Zoe')
+  for (const url of [
+    `/api/students/${student.id}`,
+    `/api/projects/${project.id}`,
+    `/api/partners/${partner.id}`,
+  ])
+    expect((await api.delete(url)).ok(), url).toBe(true)
+  expect(await db.student.count()).toBe(studentNames.length)
+  expect(await board.placements()).toHaveLength(studentNames.length)
+})
+
+test('Students tab: an edit is saved', async ({ page, board, db }) => {
+  await page.goto('/database?section=students')
+  const row = page.locator('tbody tr').filter({ hasText: 'Ana Full' })
+  await row.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.locator('label:has(span:text-is("Major")) input').fill('Data Science')
+  await page.getByRole('button', { name: 'Save Changes' }).click()
+  await expect
+    .poll(
+      async () =>
+        (await db.enrollment.findFirst({ where: { studentId: studentId('Ana Full') } }))?.major
+    )
+    .toBe('Data Science')
+  expect(await board.placements()).toContain(`${studentId('Ana Full')} ${teamId('long')}`)
+})
+
+test('light and dark can be switched and are remembered', async ({ page, board }) => {
+  await board.open(['long'])
+  await page.getByRole('button', { name: 'Light mode' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+})

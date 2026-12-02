@@ -188,15 +188,15 @@
                 class="mt-1 grid grid-cols-1 gap-x-4 gap-y-1 text-xs text-gray-500 sm:grid-cols-2"
               >
                 <div v-if="member.details.enrollment?.skills.length">
-                  <dt class="font-medium text-gray-400">Skills</dt>
+                  <dt class="font-medium text-dimmed">Skills</dt>
                   <dd>{{ member.details.enrollment.skills.join(', ') }}</dd>
                 </div>
                 <div v-if="member.details.enrollment?.comments" class="sm:col-span-2">
-                  <dt class="font-medium text-gray-400">Comments</dt>
+                  <dt class="font-medium text-dimmed">Comments</dt>
                   <dd>{{ member.details.enrollment.comments }}</dd>
                 </div>
                 <div v-if="member.details.previousProjects.length" class="sm:col-span-2">
-                  <dt class="font-medium text-gray-400">Previous Projects</dt>
+                  <dt class="font-medium text-dimmed">Previous Projects</dt>
                   <dd>{{ member.details.previousProjects.join('; ') }}</dd>
                 </div>
               </dl>

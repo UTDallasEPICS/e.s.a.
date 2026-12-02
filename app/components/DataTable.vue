@@ -498,7 +498,7 @@
 
 <template>
   <div class="space-y-3">
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <UButton
         v-if="newRow"
         :icon="ACTION_ICONS.add"
@@ -547,7 +547,7 @@
 
     <UTable
       sticky
-      class="max-h-[70vh]"
+      class="bg-default border-default max-h-[70vh] rounded-lg border"
       v-model:expanded="expanded"
       :data="visibleRows"
       :columns="tableColumns"

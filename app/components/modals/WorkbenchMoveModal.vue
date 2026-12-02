@@ -35,22 +35,24 @@
   >
     <template #body>
       <div class="space-y-4 text-sm">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="flex items-center gap-1.5">
-            <span :class="['size-2.5 shrink-0 rounded-full', props.fromDot]" />
+        <!-- One line each: project names can be long. -->
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
+          <dt class="text-muted">From</dt>
+          <dd class="flex items-start gap-1.5">
+            <span :class="['mt-1.5 size-2.5 shrink-0 rounded-full', props.fromDot]" />
             {{ props.fromName }}
-          </span>
-          <UIcon name="i-heroicons-arrow-right" class="text-gray-400" />
-          <span class="flex items-center gap-1.5 font-medium">
-            <span :class="['size-2.5 shrink-0 rounded-full', props.toDot]" />
+          </dd>
+          <dt class="text-muted">To</dt>
+          <dd class="flex items-start gap-1.5 font-medium">
+            <span :class="['mt-1.5 size-2.5 shrink-0 rounded-full', props.toDot]" />
             {{ props.toName }}
-          </span>
-        </div>
+          </dd>
+        </dl>
 
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-gray-500">Their pick:</span>
           <span>{{ props.before }}</span>
-          <UIcon name="i-heroicons-arrow-right" class="text-gray-400" />
+          <UIcon name="i-heroicons-arrow-right" class="text-dimmed" />
           <UBadge
             :color="direction.color"
             :trailing-icon="direction.icon"
@@ -61,7 +63,7 @@
           <span class="text-xs text-gray-500">{{ direction.text }}</span>
         </div>
 
-        <ul class="space-y-1 text-amber-600 dark:text-amber-400">
+        <ul class="space-y-1 text-warning">
           <li v-for="w in props.warnings" :key="w" class="flex items-start gap-1.5">
             <UIcon name="i-heroicons-exclamation-triangle" class="mt-0.5 shrink-0" />
             {{ w }}
@@ -72,8 +74,7 @@
 
     <template #footer>
       <ModalFooter
-        :confirm-label="`Move to ${props.toName}`"
-        confirm-color="neutral"
+        confirm-label="Move anyway"
         @cancel="emit('close', false)"
         @confirm="emit('close', true)"
       />

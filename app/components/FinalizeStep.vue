@@ -156,14 +156,14 @@
   })
 
   const toneClasses: Record<string, string> = {
-    green: 'border-green-500/40 bg-green-500/10 text-green-600 dark:text-green-400',
-    amber: 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400',
-    red: 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400',
+    green: 'border-green-500/40 bg-green-500/10 text-success',
+    amber: 'border-amber-500/40 bg-amber-500/10 text-warning',
+    red: 'border-red-500/40 bg-red-500/10 text-error',
   }
   const statusIcon: Record<CheckStatus, { name: string; cls: string }> = {
-    pass: { name: 'i-heroicons-check-circle', cls: 'text-green-500' },
-    warn: { name: 'i-heroicons-exclamation-circle', cls: 'text-amber-500' },
-    fail: { name: 'i-heroicons-x-circle', cls: 'text-red-500' },
+    pass: { name: 'i-heroicons-check-circle', cls: 'text-success' },
+    warn: { name: 'i-heroicons-exclamation-circle', cls: 'text-warning' },
+    fail: { name: 'i-heroicons-x-circle', cls: 'text-error' },
   }
 
   // ── Pick distribution bar ────────────────────────────────────────────────────
@@ -282,7 +282,7 @@
     </div>
 
     <div v-if="loading" class="py-16 text-center text-sm text-gray-500">Reading the board…</div>
-    <div v-else-if="error" class="rounded-lg border border-red-500/40 p-4 text-sm text-red-500">
+    <div v-else-if="error" class="rounded-lg border border-red-500/40 p-4 text-sm text-error">
       {{ error.data?.message ?? error.message ?? 'Could not load the summary.' }}
     </div>
     <div
@@ -313,26 +313,26 @@
 
       <!-- Headline numbers -->
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
           <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Students placed</p>
           <p class="mt-1 text-3xl font-bold">
-            {{ data.totals.placed }}<span class="text-lg font-normal text-gray-400"> / {{ data.totals.students }}</span>
+            {{ data.totals.placed }}<span class="text-lg font-normal text-dimmed"> / {{ data.totals.students }}</span>
           </p>
           <p class="text-xs text-gray-500">
             {{ data.totals.unplaced ? `${data.totals.unplaced} without a team` : 'everyone has a team' }}
           </p>
         </div>
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
           <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Got a top-3 pick</p>
           <p class="mt-1 text-3xl font-bold">{{ data.distribution.topThreePct }}%</p>
           <p class="text-xs text-gray-500">of {{ data.distribution.bidders }} students who bid</p>
         </div>
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
           <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Got their 1st pick</p>
           <p class="mt-1 text-3xl font-bold">{{ data.distribution.firstPct }}%</p>
           <p class="text-xs text-gray-500">{{ data.distribution.topTwoPct }}% got a top-2 pick</p>
         </div>
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
           <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Teams</p>
           <p class="mt-1 text-3xl font-bold">{{ data.totals.teams }}</p>
           <p class="text-xs text-gray-500">
@@ -343,7 +343,7 @@
 
       <div class="grid gap-6 lg:grid-cols-2">
         <!-- Checklist -->
-        <div class="rounded-xl border border-gray-200 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default dark:border-gray-800">
           <h3 class="border-b border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-800">Readiness checklist</h3>
           <ul class="divide-y divide-gray-200 dark:divide-gray-800">
             <li v-for="c in allChecks" :key="c.id" class="flex items-start gap-3 px-4 py-3">
@@ -357,7 +357,7 @@
         </div>
 
         <!-- Pick distribution -->
-        <div class="rounded-xl border border-gray-200 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default dark:border-gray-800">
           <h3 class="border-b border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-800">
             How students did on their picks
           </h3>
@@ -391,7 +391,7 @@
       </div>
 
       <!-- Teams table -->
-      <div class="rounded-xl border border-gray-200 dark:border-gray-800">
+      <div class="rounded-xl border border-gray-200 bg-default dark:border-gray-800">
         <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
           <h3 class="me-auto text-sm font-semibold">
             Teams
@@ -442,7 +442,7 @@
                       Locked
                     </UBadge>
                     <UBadge v-for="w in t.warnings" :key="w" color="warning" variant="subtle" size="sm">{{ w }}</UBadge>
-                    <span v-if="!t.locked && !t.warnings.length" class="text-xs text-gray-400">Not locked</span>
+                    <span v-if="!t.locked && !t.warnings.length" class="text-xs text-dimmed">Not locked</span>
                   </div>
                 </td>
               </tr>
@@ -462,7 +462,7 @@
 
       <!-- Needs attention -->
       <div v-if="data.unplaced.length || data.attention.length" class="grid gap-6 lg:grid-cols-2">
-        <div class="rounded-xl border border-gray-200 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default dark:border-gray-800">
           <h3 class="border-b border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-800">
             No team yet
             <span class="font-normal text-gray-500">· {{ data.unplaced.length }}</span>
@@ -475,12 +475,12 @@
               <span v-if="s.firstChoice" class="max-w-44 truncate text-xs text-gray-500" :title="s.firstChoice">
                 wanted {{ s.firstChoice }}
               </span>
-              <span v-else class="text-xs text-amber-500">No bid</span>
+              <span v-else class="text-xs text-warning">No bid</span>
             </li>
           </ul>
         </div>
 
-        <div class="rounded-xl border border-gray-200 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default dark:border-gray-800">
           <h3 class="border-b border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-800">
             Not on a top-3 pick
             <span class="font-normal text-gray-500">· {{ data.attention.length }}</span>
@@ -503,7 +503,7 @@
       </div>
 
       <!-- Actions -->
-      <div class="space-y-3 rounded-xl border border-gray-200 p-4 print:hidden dark:border-gray-800">
+      <div class="space-y-3 rounded-xl border border-gray-200 bg-default p-4 print:hidden dark:border-gray-800">
         <div class="flex flex-wrap items-center gap-2">
           <UButton
             v-if="!boardIsFinal"
@@ -536,7 +536,7 @@
             {{ boardIsFinal ? 'Final teams are locked. Not final puts the earlier locks back.' : 'Making it final locks every team.' }}
           </span>
         </div>
-        <p v-if="versionError" class="text-sm text-red-500">{{ versionError }}</p>
+        <p v-if="versionError" class="text-sm text-error">{{ versionError }}</p>
         <div class="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3 dark:border-gray-800">
           <span class="me-2 text-xs font-medium uppercase tracking-wide text-gray-500">Share</span>
           <UButton

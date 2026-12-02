@@ -19,7 +19,12 @@ pnpm prisma:reset   # migrate reset -f && migrate dev && generate && db seed
 npx prettier --write .
 ```
 
-There is no test runner and no lint script. `server/services/CPSAT/test.ts` is a standalone harness run with
+There is no lint script. Tests: `pnpm test` (Vitest, `tests/unit`), `pnpm test:e2e` (Playwright in installed Chrome,
+`tests/e2e`; builds the app and serves it on port 3100, `ESA_SKIP_BUILD=1` reuses the last build) and `pnpm test:all`.
+Both use throwaway databases in `tests/.tmp` filled from `tests/support/fixture.ts` (made-up students, very long project
+names), never `dev.db`. Run `pnpm test:all` after changing Team Formation, and add a test with every bug fix; anything
+with a name in it goes through `board.expectNothingCutOff()`. Workbench rules live in `app/utils/workbench.ts` so they
+can be unit tested. `server/services/CPSAT/test.ts` is a standalone harness run with
 `npx tsx server/services/CPSAT/test.ts` (its README's `cd algorithms/CPSAT` path is stale).
 
 Any schema change means re-running `pnpm prisma:reset`, which wipes `dev.db` and re-seeds it. The Prisma client is

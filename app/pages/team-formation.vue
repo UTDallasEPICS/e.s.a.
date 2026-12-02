@@ -81,7 +81,10 @@
   const teamLockError = ref<string | null>(null)
 
   async function toggleTeamLock(teamId: string, locked: boolean) {
+    await boardIdle()
     lockingTeamKey.value = teamId
+    // No moves until the page has caught up with the lock.
+    boardBusy.value = true
     teamLockError.value = null
     try {
       await $fetch('/api/team-formation/lock-team', { method: 'POST', body: { teamId, locked } })
@@ -90,6 +93,7 @@
       teamLockError.value = e?.data?.message ?? e?.message ?? 'Failed to update team lock.'
     } finally {
       lockingTeamKey.value = null
+      boardBusy.value = false
     }
   }
 
@@ -454,12 +458,6 @@
     return best?.name
   }
 
-  function ordinal(n: number) {
-    if (n % 10 === 1 && n % 100 !== 11) return `${n}st`
-    if (n % 10 === 2 && n % 100 !== 12) return `${n}nd`
-    if (n % 10 === 3 && n % 100 !== 13) return `${n}rd`
-    return `${n}th`
-  }
 
   // Team dropdown options for one student, ordered by THEIR ranking (1st choice on
   // top) and labeled with the rank number, so staff can pick straight off the list
@@ -1041,6 +1039,11 @@
     if (match) baseVersion.value = match.number
   })
   watch([semesterId, meetingDay], () => (baseVersion.value = null))
+  // That version's row: what "moved since Version 3" on the board is measured from.
+  const compareVersion = computed(() => {
+    const versions = versionList.value?.versions ?? []
+    return versions.find((v) => v.number === baseVersion.value) ?? versions[0] ?? null
+  })
   const versionButtonLabel = computed(() => {
     if (boardIsFinal.value) return `Version ${boardVersion.value} · Final`
     if (boardIsSaved.value || !versionList.value?.versions.length || !dayHasStudents.value)
@@ -1169,6 +1172,10 @@
   // 'workbench', 'grid', or the id of the Workbench team under the pointer.
   const boardDropTarget = ref<string | null>(null)
   const boardBusy = ref(false)
+  // Clicked while another change is saving: wait for it rather than dropping the click.
+  async function boardIdle() {
+    while (boardBusy.value) await new Promise((resolve) => setTimeout(resolve, 50))
+  }
   const boardError = ref<string | null>(null)
 
   function onWorkbench(teamId: string) {
@@ -1331,13 +1338,18 @@
   // with their current team, so unlocking keeps them on it. Locking the last open student locks the whole team, which then
   // goes back to the grid like the team Lock button.
   const lockingStudentKey = ref<string | null>(null)
-  async function toggleStudentLock(studentId: string, teamId: string, locked: boolean) {
+  async function toggleStudentLock(studentId: string, fromTeamId: string, locked: boolean) {
+    await boardIdle()
+    // A move that was saving when the padlock was clicked may have put them elsewhere.
+    const teamId = teamsForDay.value.find((t) => membershipOn(studentId, t.id))?.id ?? fromTeamId
     lockingStudentKey.value = studentId
+    // No moves until the page has caught up with the lock.
+    boardBusy.value = true
     teamLockError.value = null
     try {
       await $fetch('/api/team-formation/lock', {
         method: 'POST',
-        body: { teamId, studentId, locked, replaceLocked: true },
+        body: { teamId, studentId, locked, replaceLocked: true, inPlace: true },
       })
       await Promise.all([refreshProjectsForSemester(), refreshStudentsForSemester()])
       if (isTeamLocked(teamId)) putBack(teamId)
@@ -1345,6 +1357,7 @@
       teamLockError.value = e?.data?.message ?? e?.message ?? 'Failed to update student lock.'
     } finally {
       lockingStudentKey.value = null
+      boardBusy.value = false
     }
   }
 
@@ -1436,8 +1449,8 @@
   // (3rd in amber, lower or unranked in red) catch the eye.
   function pickTone(rank: number | undefined) {
     if (rank && rank <= 2) return 'text-gray-500 dark:text-gray-400'
-    if (rank === 3) return 'text-amber-600 dark:text-amber-400'
-    return 'font-medium text-red-600 dark:text-red-400'
+    if (rank === 3) return 'text-warning'
+    return 'font-medium text-error'
   }
 
   function rankColor(rank: number | undefined) {
@@ -1520,29 +1533,35 @@
     await requestMove(drag.studentId, drag.fromTeamId, teamId)
   }
 
-  async function moveStudentOnBoard(
-    studentId: string,
-    fromTeamId: string,
-    toTeamId: string
-  ): Promise<boolean> {
-    // Keep whatever lock state the student already had — a locked 3200 stays locked,
-    // just in the new team; everyone else stays free for the next Generate Teams run.
-    const membership = membershipsForTeam(fromTeamId).find((m) => m.studentId === studentId)
+  // Keeps whatever lock state the student already had — a locked 3200 stays locked,
+  // just in the new team; everyone else stays free for the next Generate Teams run.
+  function moveStudentOnBoard(studentId: string, toTeamId: string) {
+    return saveBoardChange('Failed to move student.', '/api/team-formation/lock', {
+      teamId: toTeamId,
+      studentId,
+      keepLock: true,
+      replaceLocked: true,
+    })
+  }
+
+  // Both students or neither, in one save (swap.post.ts).
+  function swapStudentsOnBoard(
+    a: { studentId: string; teamId: string },
+    b: { studentId: string; teamId: string }
+  ) {
+    return saveBoardChange('Failed to swap students.', '/api/team-formation/swap', { a, b })
+  }
+
+  // Whether it saved. An error stays up until the next change is tried.
+  async function saveBoardChange(failed: string, url: string, body: object): Promise<boolean> {
     boardBusy.value = true
+    boardError.value = null
     try {
-      await $fetch('/api/team-formation/lock', {
-        method: 'POST',
-        body: {
-          teamId: toTeamId,
-          studentId,
-          locked: !!membership?.locked,
-          replaceLocked: true,
-        },
-      })
+      await $fetch(url, { method: 'POST', body })
       await Promise.all([refreshProjectsForSemester(), refreshStudentsForSemester()])
       return true
     } catch (e: any) {
-      boardError.value = e?.data?.message ?? e?.message ?? 'Failed to move student.'
+      boardError.value = e?.data?.message ?? e?.message ?? failed
       return false
     } finally {
       boardBusy.value = false
@@ -1608,21 +1627,21 @@
   // ── Workbench table ──────────────────────────────────────────────────────────
   // The mentor's layout: one column per Workbench project, one row per student,
   // students grouped top to bottom by the project they're on. Each project has its
-  // own colour, used on its column header, its group of rows and the cell where a
-  // student sits now. Every other cell is that student's pick for that column's
-  // project, marked ↑ when it's a higher pick than where they are and ↓ when lower.
+  // own colour, on its column header and its group of rows. A cell is that student's
+  // pick for that column's project, coloured by how much they want it (PICK_LEVELS),
+  // with a pin where they are now and ↑ on a project they'd rather have.
   // Clicking a cell, or dragging a row onto a column, moves them (see requestMove).
 
-  // Spelled out in full so Tailwind keeps every class. Left out on purpose: red
-  // and green (locked/unlocked, lower/higher pick), amber (warnings, 3rd pick) and
-  // orange (the app's accent), so a project's colour never reads as one of those.
+  // Spelled out in full so Tailwind keeps every class. Left out on purpose: the
+  // PICK_LEVELS colours and blue (the app's accent), so a project's colour never reads
+  // as one of those. The ones nearest to them come last.
   const TEAM_COLORS = [
-    { dot: 'bg-sky-500', bar: 'border-sky-500', tint: 'bg-sky-50 dark:bg-sky-400/10', text: 'text-sky-700 dark:text-sky-300' },
+    { dot: 'bg-violet-500', bar: 'border-violet-500', tint: 'bg-violet-50 dark:bg-violet-400/10', text: 'text-violet-700 dark:text-violet-300' },
+    { dot: 'bg-pink-500', bar: 'border-pink-500', tint: 'bg-pink-50 dark:bg-pink-400/10', text: 'text-pink-700 dark:text-pink-300' },
+    { dot: 'bg-stone-500', bar: 'border-stone-500', tint: 'bg-stone-50 dark:bg-stone-400/10', text: 'text-stone-700 dark:text-stone-300' },
+    { dot: 'bg-cyan-500', bar: 'border-cyan-500', tint: 'bg-cyan-50 dark:bg-cyan-400/10', text: 'text-cyan-700 dark:text-cyan-300' },
     { dot: 'bg-fuchsia-500', bar: 'border-fuchsia-500', tint: 'bg-fuchsia-50 dark:bg-fuchsia-400/10', text: 'text-fuchsia-700 dark:text-fuchsia-300' },
     { dot: 'bg-teal-500', bar: 'border-teal-500', tint: 'bg-teal-50 dark:bg-teal-400/10', text: 'text-teal-700 dark:text-teal-300' },
-    { dot: 'bg-blue-500', bar: 'border-blue-500', tint: 'bg-blue-50 dark:bg-blue-400/10', text: 'text-blue-700 dark:text-blue-300' },
-    { dot: 'bg-pink-500', bar: 'border-pink-500', tint: 'bg-pink-50 dark:bg-pink-400/10', text: 'text-pink-700 dark:text-pink-300' },
-    { dot: 'bg-cyan-500', bar: 'border-cyan-500', tint: 'bg-cyan-50 dark:bg-cyan-400/10', text: 'text-cyan-700 dark:text-cyan-300' },
     { dot: 'bg-yellow-400', bar: 'border-yellow-400', tint: 'bg-yellow-50 dark:bg-yellow-300/10', text: 'text-yellow-800 dark:text-yellow-200' },
     { dot: 'bg-lime-500', bar: 'border-lime-500', tint: 'bg-lime-50 dark:bg-lime-400/10', text: 'text-lime-700 dark:text-lime-300' },
   ] as const
@@ -1645,9 +1664,179 @@
     },
     { immediate: true }
   )
+  const NO_TEAM_COLOR = {
+    dot: 'bg-gray-400',
+    bar: 'border-gray-400',
+    tint: 'bg-gray-50 dark:bg-gray-800',
+    text: 'text-gray-700 dark:text-gray-300',
+  } as const
   function teamColor(teamId: string) {
-    return TEAM_COLORS[colorSlots.value.get(teamId) ?? 0]!
+    const slot = colorSlots.value.get(teamId)
+    return slot === undefined ? NO_TEAM_COLOR : TEAM_COLORS[slot]!
   }
+
+  // Two ways to read the same rows (staff's choice, remembered): 'projects' is the
+  // mentor's table, one column per Workbench project; 'students' is one column per
+  // pick, so each row spells out that student's ranking in order.
+  const workbenchView = useCookie<'projects' | 'students'>('workbench-view', {
+    default: () => 'projects',
+    maxAge: 60 * 60 * 24 * 365,
+  })
+  const WORKBENCH_VIEWS = [
+    { label: 'By project', value: 'projects', icon: 'i-heroicons-table-cells' },
+    { label: 'By student', value: 'students', icon: 'i-heroicons-list-bullet' },
+  ]
+
+  // How much a student wants a project: one colour scale for the whole board, the
+  // same as Finalize. The rank is always written out too, never colour alone.
+  const PICK_LEVELS = [
+    {
+      label: '1st pick',
+      bar: 'bg-green-500',
+      soft: 'bg-green-100 text-green-900 dark:bg-green-400/15 dark:text-green-200',
+      solid: 'bg-green-700 text-white',
+    },
+    {
+      label: '2nd pick',
+      bar: 'bg-sky-500',
+      soft: 'bg-sky-100 text-sky-900 dark:bg-sky-400/15 dark:text-sky-200',
+      solid: 'bg-sky-700 text-white',
+    },
+    {
+      label: '3rd pick',
+      bar: 'bg-amber-400',
+      soft: 'bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200',
+      solid: 'bg-amber-400 text-amber-950 dark:bg-amber-500',
+    },
+    {
+      label: '4th or lower',
+      bar: 'bg-red-400',
+      // Paler than the rest: half of By student is 4th to 6th picks.
+      soft: 'bg-red-50 text-red-900 dark:bg-red-400/8 dark:text-red-200',
+      solid: 'bg-red-700 text-white',
+    },
+    {
+      label: 'Not picked',
+      bar: 'bg-gray-400',
+      soft: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200',
+      solid: 'bg-gray-600 text-white',
+    },
+  ] as const
+  function pickLevel(rank: number | undefined) {
+    return PICK_LEVELS[pickLevelIndex(rank)]!
+  }
+
+  // The legend, with how many Workbench students sit at each level right now.
+  const workbenchLevels = computed(() => {
+    const ranks = workbenchTeams.value.flatMap((team) =>
+      membershipsForTeam(team.id).map((m) => boardRank(m.studentId, team.projectId))
+    )
+    return PICK_LEVELS.map((level) => ({
+      ...level,
+      count: ranks.filter((r) => pickLevel(r) === level).length,
+    }))
+  })
+
+  // By student: the day's team for each of their picks, in order.
+  const pickColumns = computed(() =>
+    Math.max(
+      0,
+      ...workbenchTeams.value.flatMap((team) =>
+        membershipsForTeam(team.id).flatMap((m) =>
+          bidChoicesFor(studentById.value.get(m.studentId)).map((c) => c.rank)
+        )
+      )
+    )
+  )
+  const workbenchColspan = computed(
+    () => 1 + (workbenchView.value === 'projects' ? workbenchTeams.value.length : pickColumns.value)
+  )
+  const teamByProject = computed(() => new Map(teamsForDay.value.map((t) => [t.projectId, t])))
+  function studentPicks(studentId: string, fromTeamId: string) {
+    const choices = bidChoicesFor(studentById.value.get(studentId))
+    const from = teamById(fromTeamId)
+    return Array.from({ length: pickColumns.value }, (_, i) => {
+      const rank = i + 1
+      const choice = choices.find((c) => c.rank === rank)
+      if (!choice) return { rank, name: null }
+      const team = teamByProject.value.get(choice.projectId)
+      const name =
+        team?.projectName ??
+        allProjects.value.find((p) => p.id === choice.projectId)?.name ??
+        'Unknown project'
+      const here = team?.id === fromTeamId
+      const locked = !!team && isTeamLocked(team.id)
+      const move = moveStyle(from && boardRank(studentId, from.projectId), rank)
+      return {
+        rank,
+        name,
+        team,
+        here,
+        locked,
+        size: team ? membershipsForTeam(team.id).length : 0,
+        title: here
+          ? `On ${name} now (their ${ordinal(rank)})`
+          : !team
+            ? `${name} (their ${ordinal(rank)}) has no team this day`
+            : locked
+              ? `${name} (their ${ordinal(rank)}) is locked`
+              : `Move to ${name}: their ${ordinal(rank)}. ${move.label}.`,
+      }
+    })
+  }
+
+  // Who has moved since the version this board came from, so a run of moves can be
+  // read back as "this student went from here to there".
+  const compareVersionId = computed(() => compareVersion.value?.id)
+  const versionPlacements = ref<{ id: string; teams: Record<string, string> } | null>(null)
+  watch(
+    compareVersionId,
+    async (id) => {
+      versionPlacements.value = null
+      if (!id) return
+      const teams = await requestFetch<Record<string, string>>(
+        `/api/team-formation/versions/${id}`
+      ).catch(() => null)
+      if (teams && compareVersionId.value === id) versionPlacements.value = { id, teams }
+    },
+    { immediate: true }
+  )
+  const movedFrom = computed(() => {
+    const was = versionPlacements.value
+    if (!was || was.id !== compareVersionId.value || boardIsSaved.value)
+      return new Map<string, { from: DayTeam; to: DayTeam }>()
+    const changes = placementChanges(
+      was.teams,
+      teamsForDay.value.map((t) => ({
+        teamId: t.id,
+        studentIds: membershipsForTeam(t.id).map((m) => m.studentId),
+      }))
+    )
+    return new Map(
+      [...changes].map(([id, { from, to }]) => [id, { from: teamById(from)!, to: teamById(to)! }])
+    )
+  })
+  const boardMoves = computed(() =>
+    [...movedFrom.value]
+      .map(([studentId, { from, to }]) => {
+        const before = boardRank(studentId, from.projectId)
+        const after = boardRank(studentId, to.projectId)
+        return { studentId, from, to, before, after, direction: moveDirection(before, after) }
+      })
+      .sort((a, b) => studentName(a.studentId).localeCompare(studentName(b.studentId)))
+  )
+  const boardMovesSummary = computed(() => {
+    const count = (d: string) => boardMoves.value.filter((m) => m.direction === d).length
+    return [
+      [count('better'), 'on a higher pick'],
+      [count('same'), 'no change'],
+      [count('worse'), 'on a lower pick'],
+    ]
+      .filter(([n]) => n)
+      .map(([n, text]) => `${n} ${text}`)
+      .join(' · ')
+  })
+  const boardMovesOpen = ref(false)
 
   // Each Workbench project's students, best pick first, then by name, with one
   // cell per Workbench column.
@@ -1674,21 +1863,16 @@
   )
 
   // The "Proj" bar on each column header: how its students' picks break down.
-  const PICK_MIX = [
-    { key: '1st', bar: 'bg-gray-800 dark:bg-gray-100', test: (r?: number) => r === 1 },
-    { key: '2nd', bar: 'bg-gray-500 dark:bg-gray-400', test: (r?: number) => r === 2 },
-    { key: '3rd', bar: 'bg-amber-400 dark:bg-amber-500', test: (r?: number) => r === 3 },
-    { key: 'lower or none', bar: 'bg-gray-300 dark:bg-gray-700', test: (r?: number) => !r || r > 3 },
-  ]
   function pickMix(team: { id: string; projectId: string }) {
     const ranks = membershipsForTeam(team.id).map((m) => boardRank(m.studentId, team.projectId))
-    return PICK_MIX.map((p) => ({ ...p, count: ranks.filter(p.test).length })).filter(
-      (p) => p.count
-    )
+    return PICK_LEVELS.map((level) => ({
+      ...level,
+      count: ranks.filter((r) => pickLevel(r) === level).length,
+    })).filter((level) => level.count)
   }
   function pickMixTitle(team: { id: string; projectId: string }) {
     const mix = pickMix(team)
-    return mix.length ? mix.map((p) => `${p.count} on their ${p.key}`).join(', ') : 'No students yet'
+    return mix.length ? mix.map((p) => `${p.label}: ${p.count}`).join(', ') : 'No students yet'
   }
 
   // Moves read "1st → 3rd ↓": their pick now, then their pick after the move.
@@ -1699,16 +1883,11 @@
   }
 
   const MOVE_STYLE = {
-    better: { color: 'success', icon: 'i-heroicons-arrow-up', label: 'Happier there', text: 'text-green-600 dark:text-green-400' },
-    worse: { color: 'error', icon: 'i-heroicons-arrow-down', label: 'Less happy there', text: 'text-red-500 dark:text-red-400' },
+    better: { color: 'success', icon: 'i-heroicons-arrow-up', label: 'Happier there', text: 'text-success' },
+    worse: { color: 'error', icon: 'i-heroicons-arrow-down', label: 'Less happy there', text: 'text-error' },
     same: { color: 'neutral', icon: 'i-heroicons-minus', label: 'Same either way', text: 'text-gray-500' },
   } as const
 
-  function moveDirection(now: number | undefined, after: number | undefined) {
-    const a = after ?? Infinity
-    const n = now ?? Infinity
-    return a < n ? 'better' : a > n ? 'worse' : 'same'
-  }
   function moveStyle(now: number | undefined, after: number | undefined) {
     return MOVE_STYLE[moveDirection(now, after)]
   }
@@ -1723,6 +1902,8 @@
     const style = rank ? moveStyle(from && boardRank(studentId, from.projectId), rank) : MOVE_STYLE.same
     return {
       here,
+      rank,
+      now: from && boardRank(studentId, from.projectId),
       text: rank ? ordinal(rank) : '—',
       style,
       title: here
@@ -1761,7 +1942,7 @@
       before: pickText(before),
       after: pickText(after),
       direction: moveDirection(before, after),
-      warnings: moveWarnings(studentId, from, to),
+      warnings: ruleWarnings(studentId, from, to),
     }).result
   }
 
@@ -1787,7 +1968,9 @@
     const before = boardRank(studentId, from.projectId)
     const after = boardRank(studentId, to.projectId)
     closeUndoToast(studentId)
-    if (!(await moveStudentOnBoard(studentId, from.id, to.id))) return
+    if (!(await moveStudentOnBoard(studentId, to.id))) return
+    // Moved off the Workbench (By student): bring that team up too, so they stay in view.
+    if (onWorkbench(from.id)) setAside(to.id)
     comparePicks.value = comparePicks.value.filter((p) => p.studentId !== studentId)
     focusWorkbenchRow(studentId)
 
@@ -1824,8 +2007,7 @@
     placedId: string,
     fromWasLocked: boolean
   ) {
-    // Clicked while another move is saving: wait for it rather than dropping the click.
-    while (boardBusy.value) await new Promise((resolve) => setTimeout(resolve, 50))
+    await boardIdle()
     closeUndoToast(studentId)
     const from = teamById(fromTeamId)
     const to = teamById(toTeamId)
@@ -1838,7 +2020,7 @@
       })
       return
     }
-    if (!(await moveStudentOnBoard(studentId, toTeamId, fromTeamId))) return
+    if (!(await moveStudentOnBoard(studentId, fromTeamId))) return
     comparePicks.value = comparePicks.value.filter((p) => p.studentId !== studentId)
     focusWorkbenchRow(studentId)
     toast.add({
@@ -1867,32 +2049,35 @@
     return `${firstName(studentId)} would go from ${rankText(boardRank(studentId, from.projectId))} to ${rankText(boardRank(studentId, to.projectId))}`
   }
 
-  function moveWarnings(studentId: string, from: DayTeam, to: DayTeam) {
-    const worse = worseOffWarning(studentId, from, to)
-    const rules = ruleWarnings(studentId, from, to)
-    return worse ? [worse, ...rules] : rules
-  }
-
   // Team size, the 3200 range, and moving someone staff locked in place.
   function ruleWarnings(studentId: string, from: DayTeam, to: DayTeam) {
-    const warnings: string[] = []
-    const toSize = membershipsForTeam(to.id).length + 1
-    const fromSize = membershipsForTeam(from.id).length - 1
-    if (toSize > config.max_team_size)
-      warnings.push(`${to.projectName} would have ${toSize} members (max ${config.max_team_size})`)
-    if (fromSize < config.min_team_size)
-      warnings.push(`${from.projectName} would drop to ${fromSize} members (min ${config.min_team_size})`)
-    if (boardIs3200(studentId)) {
-      const fromCount = boardCount3200(from.id) - 1
-      const toCount = boardCount3200(to.id) + 1
-      if (fromCount < minUpperclassPerProject.value)
-        warnings.push(`${from.projectName} would have ${fromCount} 3200s (min ${minUpperclassPerProject.value})`)
-      if (toCount > maxUpperclassPerProject.value)
-        warnings.push(`${to.projectName} would have ${toCount} 3200s (max ${maxUpperclassPerProject.value})`)
+    return moveRuleWarnings(
+      movingStudent(studentId, from.id),
+      teamCounts(from),
+      teamCounts(to),
+      teamRules.value
+    )
+  }
+
+  const teamRules = computed<TeamRules>(() => ({
+    minSize: config.min_team_size,
+    maxSize: config.max_team_size,
+    min3200: minUpperclassPerProject.value,
+    max3200: maxUpperclassPerProject.value,
+  }))
+  function teamCounts(team: DayTeam): TeamCounts {
+    return {
+      name: team.projectName,
+      size: membershipsForTeam(team.id).length,
+      count3200: boardCount3200(team.id),
     }
-    if (isLockedOn(studentId, from.id))
-      warnings.push(`${firstName(studentId)} is locked and stays locked on the new team`)
-    return warnings
+  }
+  function movingStudent(studentId: string, teamId: string): MovingStudent {
+    return {
+      firstName: firstName(studentId),
+      is3200: boardIs3200(studentId),
+      locked: isLockedOn(studentId, teamId),
+    }
   }
 
   // Two students on different teams picked: the swap, both sides.
@@ -1908,22 +2093,15 @@
     const worseB = worseOffWarning(b.studentId, teamB, teamA)
     if (worseA) warnings.push(worseA)
     if (worseB) warnings.push(worseB)
-    // Sizes don't change in a swap, but the 3200 count does if only one is a 3200.
-    const aIs3200 = boardIs3200(a.studentId)
-    if (aIs3200 !== boardIs3200(b.studentId)) {
-      const losing = aIs3200 ? teamA : teamB
-      const gaining = aIs3200 ? teamB : teamA
-      const losingCount = boardCount3200(losing.id) - 1
-      const gainingCount = boardCount3200(gaining.id) + 1
-      if (losingCount < minUpperclassPerProject.value)
-        warnings.push(`${losing.projectName} would have ${losingCount} 3200s (min ${minUpperclassPerProject.value})`)
-      if (gainingCount > maxUpperclassPerProject.value)
-        warnings.push(`${gaining.projectName} would have ${gainingCount} 3200s (max ${maxUpperclassPerProject.value})`)
-    }
-    for (const p of [a, b]) {
-      if (isLockedOn(p.studentId, p.teamId))
-        warnings.push(`${firstName(p.studentId)} is locked and stays locked on the new team`)
-    }
+    warnings.push(
+      ...swapRuleWarnings(
+        movingStudent(a.studentId, a.teamId),
+        movingStudent(b.studentId, b.teamId),
+        teamCounts(teamA),
+        teamCounts(teamB),
+        teamRules.value
+      )
+    )
 
     const side = (p: ComparePick, from: DayTeam, to: DayTeam) => ({
       studentId: p.studentId,
@@ -1968,15 +2146,14 @@
   async function confirmSwap() {
     const preview = swapPreview.value
     if (!preview) return
-    const first = await moveStudentOnBoard(preview.a.studentId, preview.a.from.id, preview.a.to.id)
-    if (first) {
-      const second = await moveStudentOnBoard(
-        preview.b.studentId,
-        preview.b.from.id,
-        preview.b.to.id
+    const { a, b } = preview
+    if (
+      await swapStudentsOnBoard(
+        { studentId: a.studentId, teamId: a.from.id },
+        { studentId: b.studentId, teamId: b.from.id }
       )
-      if (second) comparePicks.value = []
-    }
+    )
+      comparePicks.value = []
   }
 
   // ── Improve one team ─────────────────────────────────────────────────────────
@@ -2133,9 +2310,13 @@
     if (!here || !fix) return
     setAside(here.id)
     setAside(fix.to.id)
-    const moved = await moveStudentOnBoard(review.studentId, here.id, fix.to.id)
-    if (moved && fix.kind === 'swap') {
-      await moveStudentOnBoard(fix.withStudentId, fix.to.id, here.id)
+    if (fix.kind === 'swap') {
+      await swapStudentsOnBoard(
+        { studentId: review.studentId, teamId: here.id },
+        { studentId: fix.withStudentId, teamId: fix.to.id }
+      )
+    } else {
+      await moveStudentOnBoard(review.studentId, fix.to.id)
     }
   }
 </script>
@@ -2178,8 +2359,8 @@
                 activeSection === i + 1
                   ? 'border-primary-500 bg-primary-500 text-white'
                   : step.disabled
-                    ? 'border-gray-200 text-gray-300 dark:border-gray-800 dark:text-gray-700'
-                    : 'border-primary-500 text-primary-500 group-hover:bg-primary-50 dark:group-hover:bg-primary-950',
+                    ? 'border-gray-200 text-gray-400 dark:border-gray-700 dark:text-gray-500'
+                    : 'border-primary-500 text-primary group-hover:bg-primary-50 dark:group-hover:bg-primary-950',
               ]"
             >
               <UIcon :name="step.icon" class="size-4 sm:size-5" />
@@ -2188,9 +2369,9 @@
               :class="[
                 'text-center text-xs leading-tight',
                 activeSection === i + 1
-                  ? 'font-semibold text-primary-600 dark:text-primary-400'
+                  ? 'font-semibold text-primary'
                   : step.disabled
-                    ? 'text-gray-400 dark:text-gray-600'
+                    ? 'text-dimmed'
                     : 'text-gray-600 dark:text-gray-300',
               ]"
             >
@@ -2223,12 +2404,12 @@
         :data="semesterRows"
         :columns="semesterColumns"
         :loading="!semesters.length"
-        class="rounded-lg border border-gray-200 dark:border-gray-800"
+        class="bg-default rounded-lg border border-gray-200 dark:border-gray-800"
         :ui="{ tr: 'cursor-pointer' }"
         @select="(_e: Event, row: any) => selectSemester(row.original)"
       >
         <template #name-cell="{ row }">
-          <span :class="row.original.id === semesterId ? 'font-semibold text-primary-600 dark:text-primary-400' : 'font-medium'">
+          <span :class="row.original.id === semesterId ? 'font-semibold text-primary' : 'font-medium'">
             {{ row.original.name }}
           </span>
         </template>
@@ -2239,13 +2420,13 @@
                 ? 'font-semibold'
                 : row.original[day.value].ready
                   ? ''
-                  : 'text-gray-400 dark:text-gray-500'
+                  : 'text-dimmed'
             "
           >
             <UIcon
               v-if="row.original[day.value].final"
               name="i-heroicons-lock-closed"
-              class="me-1 align-[-2px] text-red-500"
+              class="me-1 align-[-2px] text-error"
             />
             {{ row.original[day.value].label }}
           </span>
@@ -2398,7 +2579,7 @@
           <span class="truncate">{{ choice.name }}</span>
         </li>
       </ol>
-      <p v-else class="text-sm text-amber-500">No ranked choices (no bid).</p>
+      <p v-else class="text-sm text-warning">No ranked choices (no bid).</p>
       <UButton
         icon="i-heroicons-x-mark"
         aria-label="Clear selected student"
@@ -2412,11 +2593,11 @@
 
     <div
       v-if="activeSection === 3"
-      class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 dark:border-gray-800 dark:bg-gray-900/50"
+      class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-gray-200 bg-default px-4 py-2 dark:border-gray-800"
     >
       <div class="flex items-center gap-3">
         <div
-          class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-primary-500"
+          class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-primary"
         >
           <UIcon name="i-heroicons-calendar" class="size-5" />
         </div>
@@ -2714,7 +2895,7 @@
                       :disabled="!geminiAvailable"
                       @click="testGemini"
                     />
-                    <span v-if="geminiTest.ok !== null" class="text-xs" :class="geminiTest.ok ? 'text-green-600 dark:text-green-400' : 'text-red-500'">
+                    <span v-if="geminiTest.ok !== null" class="text-xs" :class="geminiTest.ok ? 'text-success' : 'text-error'">
                       {{ geminiTest.message }}
                     </span>
                     <span v-else-if="geminiAvailable" class="text-xs text-gray-500">
@@ -2819,12 +3000,12 @@
                       {{ student.firstName }} {{ student.lastName }}
                       <span class="font-normal text-gray-500">· {{ student.netID }}</span>
                     </div>
-                    <div v-if="!lockedMembershipFor(student) && selectionLabel(student)" class="text-xs text-primary-500">
+                    <div v-if="!lockedMembershipFor(student) && selectionLabel(student)" class="text-xs text-primary">
                       {{ selectionLabel(student) }}
                     </div>
                     <div
                       v-else-if="!lockedMembershipFor(student) && noChoiceStudentIds.has(student.id)"
-                      class="text-xs text-amber-500"
+                      class="text-xs text-warning"
                     >
                       No bid. Place by hand.
                     </div>
@@ -3084,7 +3265,7 @@
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="flex items-center gap-1">
-                <UIcon v-if="review.locked" name="i-heroicons-lock-closed" class="text-red-500" />
+                <UIcon v-if="review.locked" name="i-heroicons-lock-closed" class="text-error" />
                 <span class="font-medium">{{ studentName(review.studentId) }}</span>
                 <span class="text-gray-500">· {{ majorOf(review.studentId) }}</span>
                 <UBadge v-if="boardIs3200(review.studentId)" color="neutral" variant="subtle" size="sm">
@@ -3149,7 +3330,7 @@
                 </li>
               </ul>
             </div>
-            <p v-else-if="!boardChoiceList(review.studentId).length" class="text-xs text-amber-500">
+            <p v-else-if="!boardChoiceList(review.studentId).length" class="text-xs text-warning">
               No bid. Place by hand.
             </p>
             <p v-else class="text-xs text-gray-500">
@@ -3193,20 +3374,50 @@
           <h3 class="flex flex-wrap items-center gap-x-1.5 font-medium">
             Workbench
             <span class="font-normal text-gray-500">({{ workbenchTeams.length }})</span>
-            <InfoTip text="Projects across, students down, grouped by the project they're on. Each cell is that student's pick for the column's project: ↑ a higher pick than where they are, ↓ lower. × puts a project back. A student's padlock keeps them where they are when you regenerate." />
+            <InfoTip text="Students down, grouped by the project they're on. By project: each cell is that student's pick for the column's project. By student: each row is that student's picks in order. The colour is how much they want it, and the pin is where they are now. × puts a project back. A student's padlock keeps them where they are when you regenerate." />
             <span v-if="!workbenchTeams.length" class="text-sm font-normal text-gray-500 sm:ms-2">
               Click or drag a team here.
             </span>
           </h3>
-          <UButton
-            v-if="workbenchTeams.length"
-            label="Put all back"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            @click="workbenchTeamIds = []"
-          />
+          <div v-if="workbenchTeams.length" class="flex flex-wrap items-center justify-end gap-2">
+            <UTabs
+              v-model="workbenchView"
+              :items="WORKBENCH_VIEWS"
+              :content="false"
+              color="neutral"
+              size="xs"
+              aria-label="Workbench view"
+            />
+            <UButton
+              label="Put all back"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              @click="workbenchTeamIds = []"
+            />
+          </div>
         </div>
+
+        <!-- The key sits above the table: it's what makes the colours readable. -->
+        <ul
+          v-if="workbenchTeams.length"
+          class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500"
+          aria-label="What the colours mean, and how many Workbench students are on each"
+        >
+          <li v-for="level in workbenchLevels" :key="level.label" class="flex items-center gap-1.5">
+            <span :class="['size-2.5 rounded-full', level.bar]" aria-hidden="true" />
+            {{ level.label }}
+            <span class="font-semibold text-default tabular-nums">{{ level.count }}</span>
+          </li>
+          <li class="flex items-center gap-1">
+            <UIcon name="i-heroicons-map-pin-20-solid" class="size-3.5" aria-hidden="true" /> here now
+          </li>
+          <li v-if="workbenchView === 'projects'" class="flex items-center gap-1">
+            <UIcon name="i-heroicons-arrow-up" class="size-3.5 text-success" aria-hidden="true" />
+            they'd rather be there
+          </li>
+          <li v-else>The number is how many students that team has</li>
+        </ul>
 
         <div
           v-if="comparePicks.length"
@@ -3238,7 +3449,7 @@
                     <span :class="['size-2 shrink-0 rounded-full', teamColor(side.from.id).dot]" />
                     {{ side.from.projectName }}
                   </span>
-                  <UIcon name="i-heroicons-arrow-right" class="text-gray-400" />
+                  <UIcon name="i-heroicons-arrow-right" class="text-dimmed" />
                   <span class="flex items-center gap-1 font-medium">
                     <span :class="['size-2 shrink-0 rounded-full', teamColor(side.to.id).dot]" />
                     {{ side.to.projectName }}
@@ -3247,7 +3458,7 @@
                 <div class="flex flex-wrap items-center gap-1.5 text-xs">
                   <span class="text-gray-500">Their pick:</span>
                   {{ pickText(side.before) }}
-                  <UIcon name="i-heroicons-arrow-right" class="text-gray-400" />
+                  <UIcon name="i-heroicons-arrow-right" class="text-dimmed" />
                   <UBadge
                     :color="moveStyle(side.before, side.after).color"
                     :trailing-icon="moveStyle(side.before, side.after).icon"
@@ -3258,7 +3469,7 @@
                   </UBadge>
                 </div>
                 <ol class="space-y-0.5 text-xs">
-                  <li v-if="!compareChoices(side.studentId, []).length" class="text-amber-500">
+                  <li v-if="!compareChoices(side.studentId, []).length" class="text-warning">
                     No bid submitted.
                   </li>
                   <li
@@ -3271,7 +3482,7 @@
                 </ol>
               </div>
             </div>
-            <ul v-if="swapPreview.warnings.length" class="space-y-0.5 text-xs text-amber-600 dark:text-amber-400">
+            <ul v-if="swapPreview.warnings.length" class="space-y-0.5 text-xs text-warning">
               <li v-for="w in swapPreview.warnings" :key="w" class="flex items-start gap-1">
                 <UIcon name="i-heroicons-exclamation-triangle" class="mt-0.5 shrink-0" />
                 {{ w }}
@@ -3304,8 +3515,8 @@
           </template>
         </div>
 
-        <!-- Workbench table: projects across, students down, grouped by the project
-             they're on. A cell is that student's pick for the column's project. -->
+        <!-- Workbench table: students down, grouped by the project they're on. Across is
+             either the Workbench projects or each student's picks (workbenchView). -->
         <div
           v-if="workbenchTeams.length"
           class="relative overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
@@ -3319,11 +3530,28 @@
                 >
                   Student
                   <span class="block text-xs font-normal text-gray-500 max-sm:hidden">
-                    Each cell is their pick for that project
+                    {{
+                      workbenchView === 'projects'
+                        ? 'Each cell is their pick for that project'
+                        : 'Their picks, in order'
+                    }}
                   </span>
                 </th>
+                <template v-if="workbenchView === 'students'">
+                  <th
+                    v-for="n in pickColumns"
+                    :key="n"
+                    scope="col"
+                    class="min-w-26 border-b border-l border-gray-200 px-2 py-2 text-left align-bottom font-medium dark:border-gray-800"
+                  >
+                    <span class="flex items-center gap-1.5">
+                      <span :class="['size-2.5 rounded-full', pickLevel(n).bar]" aria-hidden="true" />
+                      {{ ordinal(n) }} pick
+                    </span>
+                  </th>
+                </template>
                 <th
-                  v-for="team in workbenchTeams"
+                  v-for="team in workbenchView === 'projects' ? workbenchTeams : []"
                   :key="team.id"
                   scope="col"
                   draggable="true"
@@ -3342,7 +3570,7 @@
                   <div class="flex items-start justify-between gap-1">
                     <span :class="['flex min-w-0 items-center gap-1.5 font-semibold', teamColor(team.id).text]">
                       <span :class="['size-2.5 shrink-0 rounded-full', teamColor(team.id).dot]" />
-                      <span class="truncate" :title="team.projectName">{{ team.projectName }}</span>
+                      <span class="max-w-52 truncate" :title="team.projectName">{{ team.projectName }}</span>
                     </span>
                     <UButton
                       icon="i-heroicons-x-mark"
@@ -3356,17 +3584,17 @@
                     />
                   </div>
                   <div class="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
-                    <span :class="sizeWarn(team.id) ? 'text-amber-600 dark:text-amber-400' : ''">
+                    <span :class="sizeWarn(team.id) ? 'text-warning' : ''">
                       {{ team.memberCount }}/{{ config.max_team_size }}
                     </span>
                     ·
-                    <span :class="warn3200(team.id) ? 'text-amber-600 dark:text-amber-400' : ''">
+                    <span :class="warn3200(team.id) ? 'text-warning' : ''">
                       {{ boardCount3200(team.id) }} × 3200
                     </span>
                     <UIcon
                       v-if="teamWarnings(team.id).length"
                       name="i-heroicons-exclamation-triangle"
-                      class="size-4 text-amber-500"
+                      class="size-4 text-warning"
                       :title="teamWarnings(team.id).join('. ')"
                       :aria-label="teamWarnings(team.id).join('. ')"
                     />
@@ -3379,7 +3607,7 @@
                   >
                     <span
                       v-for="p in pickMix(team)"
-                      :key="p.key"
+                      :key="p.label"
                       :class="p.bar"
                       :style="{ flexGrow: p.count }"
                     />
@@ -3422,7 +3650,7 @@
               <tr>
                 <th
                   scope="colgroup"
-                  :colspan="workbenchTeams.length + 1"
+                  :colspan="workbenchColspan"
                   :class="[
                     'border-b border-l-4 border-b-gray-200 px-3 py-1 text-left text-xs font-semibold dark:border-b-gray-800',
                     teamColor(group.team.id).bar,
@@ -3432,19 +3660,58 @@
                   @dragover="onTeamDragOver($event, group.team.id)"
                   @drop.prevent.stop="onTeamDrop(group.team.id)"
                 >
-                  <span class="sticky left-3">
-                    {{ group.team.projectName }} · {{ group.members.length }}
-                    {{ group.members.length === 1 ? 'student' : 'students' }}
+                  <span class="sticky left-3 inline-flex flex-wrap items-center gap-x-2">
+                    <span>
+                      {{ group.team.projectName }} · {{ group.members.length }}
+                      {{ group.members.length === 1 ? 'student' : 'students' }}
+                    </span>
+                    <!-- These sit on the column header in By project. -->
+                    <template v-if="workbenchView === 'students'">
+                      <UIcon
+                        v-if="teamWarnings(group.team.id).length"
+                        name="i-heroicons-exclamation-triangle"
+                        class="size-4 text-warning"
+                        :title="teamWarnings(group.team.id).join('. ')"
+                        :aria-label="teamWarnings(group.team.id).join('. ')"
+                      />
+                      <UButton
+                        v-if="group.members.length"
+                        label="Improve"
+                        size="xs"
+                        color="neutral"
+                        variant="ghost"
+                        @click="openImprove(group.team.id)"
+                      />
+                      <UButton
+                        v-if="group.members.length"
+                        label="Lock"
+                        icon="i-heroicons-lock-open"
+                        title="Unlocked. Click to lock the whole team"
+                        size="xs"
+                        color="success"
+                        variant="ghost"
+                        :loading="lockingTeamKey === group.team.id"
+                        @click="lockFromBoard(group.team.id, true)"
+                      />
+                      <UButton
+                        icon="i-heroicons-x-mark"
+                        :aria-label="`Put ${group.team.projectName} back`"
+                        title="Put back"
+                        size="xs"
+                        color="neutral"
+                        variant="ghost"
+                        @click="putBack(group.team.id)"
+                      />
+                    </template>
                   </span>
                 </th>
               </tr>
               <tr v-if="!group.members.length">
                 <td
-                  :colspan="workbenchTeams.length + 1"
+                  :colspan="workbenchColspan"
                   :class="['border-b border-l-4 border-b-gray-100 px-3 py-2 text-xs text-gray-500 dark:border-b-gray-800', teamColor(group.team.id).bar]"
                 >
-                  No one here yet. Click a cell in the {{ group.team.projectName }} column, or drag a
-                  student onto it.
+                  No one here yet. Drag a student here, or click {{ group.team.projectName }} in their row.
                 </td>
               </tr>
               <tr
@@ -3474,7 +3741,7 @@
                       : 'bg-white dark:bg-gray-900',
                   ]"
                 >
-                  <div class="flex items-center gap-1 max-sm:w-36">
+                  <div :class="['flex items-center gap-1 max-sm:w-36', workbenchView === 'students' ? 'sm:w-46' : '']">
                     <button
                       :id="`wb-${row.m.studentId}`"
                       type="button"
@@ -3494,6 +3761,27 @@
                         <UBadge v-if="boardIsNoBid(row.m.studentId)" color="neutral" variant="subtle" size="sm">
                           no bid
                         </UBadge>
+                        <UBadge
+                          v-if="
+                            workbenchView === 'students' &&
+                            !boardIsNoBid(row.m.studentId) &&
+                            !boardRank(row.m.studentId, group.team.projectId)
+                          "
+                          color="neutral"
+                          variant="subtle"
+                          size="sm"
+                        >
+                          didn't pick this
+                        </UBadge>
+                      </span>
+                      <span
+                        v-if="movedFrom.has(row.m.studentId)"
+                        class="flex items-center gap-1 text-xs text-primary"
+                      >
+                        <UIcon name="i-heroicons-arrow-uturn-right" class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span class="truncate">
+                          moved from {{ movedFrom.get(row.m.studentId)!.from.projectName }}
+                        </span>
                       </span>
                     </button>
                     <UButton
@@ -3509,11 +3797,58 @@
                     />
                   </div>
                 </th>
+                <template v-if="workbenchView === 'students'">
+                  <td
+                    v-for="pick in studentPicks(row.m.studentId, group.team.id)"
+                    :key="pick.rank"
+                    class="border-b border-l border-gray-100 p-1 align-middle dark:border-gray-800"
+                  >
+                    <div
+                      v-if="!pick.name"
+                      class="flex min-h-11 items-center justify-center text-xs text-dimmed"
+                    >
+                      —<span class="sr-only">No {{ ordinal(pick.rank) }} pick</span>
+                    </div>
+                    <div
+                      v-else-if="pick.here"
+                      :title="pick.title"
+                      :class="[
+                        'flex min-h-11 items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold',
+                        pickLevel(pick.rank).solid,
+                      ]"
+                    >
+                      <UIcon name="i-heroicons-map-pin-20-solid" class="size-4 shrink-0" aria-hidden="true" />
+                      <span class="line-clamp-2">{{ pick.name }}</span>
+                      <span class="sr-only">(here now)</span>
+                    </div>
+                    <button
+                      v-else
+                      type="button"
+                      :disabled="boardBusy || !pick.team || pick.locked"
+                      :title="pick.title"
+                      :aria-label="pick.title"
+                      :class="[
+                        'flex min-h-11 w-full items-center justify-between gap-1 rounded-md px-2 py-1 text-left text-xs transition-shadow focus-visible:outline-2 focus-visible:outline-primary-500',
+                        pickLevel(pick.rank).soft,
+                        pick.team && !pick.locked
+                          ? 'cursor-pointer hover:ring-2 hover:ring-primary-500'
+                          : 'opacity-70',
+                      ]"
+                      @click="pick.team && requestMove(row.m.studentId, group.team.id, pick.team.id)"
+                    >
+                      <span class="line-clamp-2">{{ pick.name }}</span>
+                      <UIcon v-if="pick.locked" name="i-heroicons-lock-closed" class="size-3.5 shrink-0" />
+                      <span v-else-if="pick.team" class="shrink-0 tabular-nums">
+                        {{ pick.size >= config.max_team_size ? 'full' : `${pick.size}/${config.max_team_size}` }}
+                      </span>
+                    </button>
+                  </td>
+                </template>
                 <td
-                  v-for="cell in row.cells"
+                  v-for="cell in workbenchView === 'projects' ? row.cells : []"
                   :key="cell.col.id"
                   :class="[
-                    'border-b border-l border-gray-100 p-0 text-center dark:border-gray-800',
+                    'border-b border-l border-gray-100 p-1 text-center dark:border-gray-800',
                     boardDropTarget === cell.col.id ? 'bg-primary-50 dark:bg-primary-950/40' : '',
                   ]"
                   @dragover="onTeamDragOver($event, cell.col.id)"
@@ -3522,14 +3857,13 @@
                   <div
                     v-if="cell.here"
                     :class="[
-                      'flex min-h-11 items-center justify-center gap-1 px-2 font-semibold',
-                      teamColor(cell.col.id).tint,
-                      teamColor(cell.col.id).text,
+                      'flex min-h-9 items-center justify-center gap-1 rounded-md px-2 font-semibold',
+                      pickLevel(cell.rank).solid,
                     ]"
                     :title="cell.title"
                   >
                     <UIcon name="i-heroicons-map-pin-20-solid" class="size-4" aria-hidden="true" />
-                    {{ cell.text }}
+                    {{ cell.rank ? cell.text : 'Not picked' }}
                     <span class="sr-only">{{ cell.title }}</span>
                   </div>
                   <button
@@ -3538,21 +3872,25 @@
                     :disabled="boardBusy"
                     :title="cell.title"
                     :aria-label="cell.title"
-                    class="group/cell flex min-h-11 w-full cursor-pointer items-center justify-center gap-0.5 px-2 transition-colors hover:bg-gray-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 disabled:cursor-wait dark:hover:bg-gray-800"
+                    :class="[
+                      'group/cell flex min-h-9 w-full cursor-pointer items-center justify-center gap-1 rounded-md px-2 hover:ring-2 hover:ring-primary-500 focus-visible:outline-2 focus-visible:outline-primary-500 disabled:cursor-wait',
+                      cell.rank ? pickLevel(cell.rank).soft : 'text-dimmed',
+                    ]"
                     @click="requestMove(row.m.studentId, group.team.id, cell.col.id)"
                   >
-                    <span :class="cell.style.text">{{ cell.text }}</span>
-                    <UIcon
-                      v-if="cell.style !== MOVE_STYLE.same"
-                      :name="cell.style.icon"
-                      :class="['size-3.5', cell.style.text]"
-                      aria-hidden="true"
-                    />
-                    <UIcon
-                      name="i-heroicons-arrow-right-circle"
-                      class="ms-1 hidden size-4 text-gray-400 group-hover/cell:inline-block"
-                      aria-hidden="true"
-                    />
+                    <!-- Pointing at a cell spells out the move: their pick now → after. -->
+                    <span class="flex items-center gap-1 group-hover/cell:hidden">
+                      {{ cell.text }}
+                      <UIcon
+                        v-if="cell.style === MOVE_STYLE.better"
+                        name="i-heroicons-arrow-up"
+                        class="size-3.5 text-success"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span class="hidden text-xs whitespace-nowrap group-hover/cell:inline">
+                      {{ cell.now ? ordinal(cell.now) : 'none' }} → {{ cell.rank ? cell.text : 'none' }}
+                    </span>
                   </button>
                 </td>
               </tr>
@@ -3560,20 +3898,76 @@
           </table>
         </div>
 
-        <p v-if="workbenchTeams.length" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
-          <span class="flex items-center gap-1">
-            <UIcon name="i-heroicons-map-pin-20-solid" class="size-3.5" /> On this project now
-          </span>
-          <span class="flex items-center gap-1 text-green-600 dark:text-green-400">
-            <UIcon name="i-heroicons-arrow-up" class="size-3.5" /> Higher pick
-          </span>
-          <span class="flex items-center gap-1 text-red-500 dark:text-red-400">
-            <UIcon name="i-heroicons-arrow-down" class="size-3.5" /> Lower pick
-          </span>
-          <span>— didn't pick it</span>
-          <span>Click a cell or drag a row to move someone. You can undo it.</span>
+        <p v-if="workbenchTeams.length" class="text-xs text-gray-500">
+          {{
+            workbenchView === 'projects'
+              ? 'Click a cell or drag a row to move someone. You can undo it.'
+              : "Click one of a student's picks to move them there. You can undo it."
+          }}
         </p>
       </div>
+
+      <!-- Who has gone where since the version this board came from. -->
+      <section
+        v-if="boardMoves.length && compareVersion"
+        class="bg-default border-default rounded-lg border text-sm"
+      >
+        <button
+          type="button"
+          class="flex w-full cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-primary-500"
+          :aria-expanded="boardMovesOpen"
+          @click="boardMovesOpen = !boardMovesOpen"
+        >
+          <UIcon
+            name="i-heroicons-chevron-right"
+            :class="['size-4 transition-transform', boardMovesOpen ? 'rotate-90' : '']"
+          />
+          <span class="font-medium">
+            {{ boardMoves.length }} {{ boardMoves.length === 1 ? 'student' : 'students' }} moved since
+            Version {{ compareVersion.number }}
+          </span>
+          <span class="text-gray-500">{{ boardMovesSummary }}</span>
+        </button>
+        <ul v-if="boardMovesOpen" class="divide-default border-default divide-y border-t">
+          <li
+            v-for="move in boardMoves"
+            :key="move.studentId"
+            class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+          >
+            <span class="w-44 truncate font-medium">{{ studentName(move.studentId) }}</span>
+            <span class="flex min-w-0 flex-wrap items-center gap-2">
+              <template v-for="(side, i) in [move.from, move.to]" :key="side.id">
+                <UIcon v-if="i" name="i-heroicons-arrow-right" class="size-4 text-dimmed" aria-label="to" />
+                <span>{{ side.projectName }}</span>
+                <span
+                  :class="[
+                    'rounded px-1.5 py-0.5 text-xs whitespace-nowrap',
+                    pickLevel(i ? move.after : move.before).soft,
+                  ]"
+                >
+                  {{ (i ? move.after : move.before) ? ordinal((i ? move.after : move.before)!) : 'Not picked' }}
+                </span>
+              </template>
+            </span>
+            <UButton
+              label="Put back"
+              icon="i-heroicons-arrow-uturn-left"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              class="ms-auto"
+              :aria-label="`Put ${studentName(move.studentId)} back on ${move.from.projectName}`"
+              :title="
+                isTeamLocked(move.from.id) || isTeamLocked(move.to.id)
+                  ? 'One of these teams is locked'
+                  : undefined
+              "
+              :disabled="boardBusy || isTeamLocked(move.from.id) || isTeamLocked(move.to.id)"
+              @click="requestMove(move.studentId, move.to.id, move.from.id)"
+            />
+          </li>
+        </ul>
+      </section>
 
       <div
         :class="[
@@ -3593,7 +3987,7 @@
           <InfoTip
             text="Click a team to bring it up. The padlock locks it, which makes it a project. ⚠ means a team is too small, too big, or short on 3200s. Point at it to see why."
           />
-          <span v-if="warnedTeamCount" class="ms-2 flex items-center gap-1 text-sm font-normal text-amber-500">
+          <span v-if="warnedTeamCount" class="ms-2 flex items-center gap-1 text-sm font-normal text-warning">
             <UIcon name="i-heroicons-exclamation-triangle" />
             {{ warnedTeamCount }} {{ warnedTeamCount === 1 ? 'team needs' : 'teams need' }} a look
           </span>
@@ -3664,16 +4058,16 @@
               </div>
               <div class="flex min-h-6 items-center justify-between gap-1 text-xs text-gray-500">
                 <span class="flex items-center gap-1">
-                  <span :class="sizeWarn(team.id) ? 'text-amber-500' : ''">
+                  <span :class="sizeWarn(team.id) ? 'text-warning' : ''">
                     {{ team.memberCount }}/{{ config.max_team_size }}
                   </span>
                   ·
-                  <span :class="warn3200(team.id) ? 'text-amber-500' : ''">
+                  <span :class="warn3200(team.id) ? 'text-warning' : ''">
                     {{ boardCount3200(team.id) }} × 3200
                   </span>
                   <span
                     v-if="teamWarnings(team.id).length"
-                    class="flex text-amber-500"
+                    class="flex text-warning"
                     :title="teamWarnings(team.id).join('. ')"
                     :aria-label="teamWarnings(team.id).join('. ')"
                   >
@@ -3708,7 +4102,7 @@
                 role="img"
                 :aria-label="pickMixTitle(team)"
               >
-                <span v-for="p in pickMix(team)" :key="p.key" :class="p.bar" :style="{ flexGrow: p.count }" />
+                <span v-for="p in pickMix(team)" :key="p.label" :class="p.bar" :style="{ flexGrow: p.count }" />
               </div>
               <ul class="space-y-1 pt-0.5 text-xs">
                 <li
@@ -3720,7 +4114,7 @@
                     <UIcon
                       v-if="m.locked && !isTeamLocked(team.id)"
                       name="i-heroicons-lock-closed"
-                      class="shrink-0 text-red-500"
+                      class="shrink-0 text-error"
                     />
                     <span class="truncate text-gray-800 dark:text-gray-200">
                       {{ m.Student.firstName }} {{ m.Student.lastName[0] }}.
@@ -3753,7 +4147,7 @@
                 </li>
                 <li v-if="!team.memberCount" class="text-gray-500">No members yet</li>
                 <template v-else-if="only3200">
-                  <li v-if="!boardCount3200(team.id)" class="text-amber-500">No 3200s</li>
+                  <li v-if="!boardCount3200(team.id)" class="text-warning">No 3200s</li>
                   <li class="text-gray-500">
                     +{{ membershipsForTeam(team.id).length - boardCount3200(team.id) }} others
                   </li>

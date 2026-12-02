@@ -45,7 +45,7 @@
         to="/"
         class="flex min-w-0 flex-1 items-center gap-2 text-lg font-bold"
       >
-        <UIcon name="i-heroicons-cube-transparent" class="text-primary-500 size-7 shrink-0" />
+        <UIcon name="i-heroicons-cube-transparent" class="text-utd size-7 shrink-0" />
         <span>ESA</span>
       </NuxtLink>
       <UButton

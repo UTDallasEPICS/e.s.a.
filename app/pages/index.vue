@@ -73,7 +73,7 @@
   <UContainer class="py-10">
     <div class="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-center">
       <div>
-        <h1 class="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">Dashboard</h1>
+        <h1 class="text-3xl font-bold tracking-tight text-highlighted">Dashboard</h1>
         <p class="mt-1 text-gray-500 dark:text-gray-400">Manage your account settings.</p>
       </div>
       <div class="flex justify-between gap-4 md:items-center">
@@ -88,7 +88,7 @@
 
           <template #content>
             <div class="m-12 space-y-4">
-              <h3 class="text-lg font-medium text-gray-900 dark:text-white">
+              <h3 class="text-lg font-medium text-highlighted">
                 Update Profile Picture
               </h3>
 

@@ -4,7 +4,8 @@
 
   const props = defineProps<{ data: SankeyPresentation }>()
 
-  const palette = ['#075b91', '#0f766e', '#d97706', '#7c3aed', '#dc2626', '#0891b2', '#65a30d']
+  const colorMode = useColorMode()
+  const palette = computed(() => CHART_PALETTE[colorMode.value === 'dark' ? 'dark' : 'light'])
 
   const layout = computed(() => {
     const sourceTotals = new Map<string, number>()
@@ -39,7 +40,7 @@
           width: nodeWidth,
           height: total * scale,
           side,
-          color: palette[index % palette.length] ?? '#075b91',
+          color: palette.value[index % palette.value.length]!,
         }
         y += node.height + gap
         return node

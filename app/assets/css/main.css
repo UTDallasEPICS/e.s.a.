@@ -1,43 +1,85 @@
 @import 'tailwindcss';
 @import '@nuxt/ui';
 
-/* "comet": UT Dallas orange (#e87500 at 500), the app's one accent (app.config.ts). */
 @theme static {
-    --color-comet-50: #fff7ed;
-    --color-comet-100: #ffedd5;
-    --color-comet-200: #fdd8aa;
-    --color-comet-300: #fbbb72;
-    --color-comet-400: #f69a3c;
-    --color-comet-500: #e87500;
-    --color-comet-600: #c75b12;
-    --color-comet-700: #a2470f;
-    --color-comet-800: #803a12;
-    --color-comet-900: #683112;
-    --color-comet-950: #3a1606;
+    /* "azure": the accent (app.config.ts), a little less saturated than Tailwind blue. */
+    --color-azure-50: #f0f5fd;
+    --color-azure-100: #dfeafa;
+    --color-azure-200: #c3d8f5;
+    --color-azure-300: #9dc1ee;
+    --color-azure-400: #7cb0f2;
+    --color-azure-500: #2e6fd1;
+    --color-azure-600: #255fba;
+    --color-azure-700: #214f97;
+    --color-azure-800: #20437a;
+    --color-azure-900: #1d3763;
+    --color-azure-950: #15243f;
 
-    /* Tailwind's gray has a blue cast; much of the app writes gray-* by hand,
-       so point it at true neutral to match Nuxt UI's neutral. */
-    --color-gray-50: var(--color-neutral-50);
-    --color-gray-100: var(--color-neutral-100);
-    --color-gray-200: var(--color-neutral-200);
-    --color-gray-300: var(--color-neutral-300);
-    --color-gray-400: var(--color-neutral-400);
-    --color-gray-500: var(--color-neutral-500);
-    --color-gray-600: var(--color-neutral-600);
-    --color-gray-700: var(--color-neutral-700);
-    --color-gray-800: var(--color-neutral-800);
-    --color-gray-900: var(--color-neutral-900);
-    --color-gray-950: var(--color-neutral-950);
+    /* "ink": the greys. 50 is the light page, 950/900/800 the dark page, cards and
+       raised parts. */
+    --color-ink-50: #f6f7f9;
+    --color-ink-100: #eef0f3;
+    --color-ink-200: #dde1e7;
+    --color-ink-300: #c3cad3;
+    --color-ink-400: #98a2b0;
+    --color-ink-500: #616b7a;
+    --color-ink-600: #4b5563;
+    --color-ink-700: #374151;
+    --color-ink-800: #2d3642;
+    --color-ink-900: #20262f;
+    --color-ink-950: #171c23;
+
+    /* Much of the app writes gray-* by hand, so it's the same greys. */
+    --color-gray-50: var(--color-ink-50);
+    --color-gray-100: var(--color-ink-100);
+    --color-gray-200: var(--color-ink-200);
+    --color-gray-300: var(--color-ink-300);
+    --color-gray-400: var(--color-ink-400);
+    --color-gray-500: var(--color-ink-500);
+    --color-gray-600: var(--color-ink-600);
+    --color-gray-700: var(--color-ink-700);
+    --color-gray-800: var(--color-ink-800);
+    --color-gray-900: var(--color-ink-900);
+    --color-gray-950: var(--color-ink-950);
+
+    --color-utd: #e87500;
 }
 
 :root {
     --ui-container: 95%;
-    /* A shade darker than Nuxt UI's default so white labels on orange buttons stay readable. */
-    --ui-primary: var(--ui-color-primary-600);
 }
 
+/* Text colours are picked for at least 4.5:1 contrast (WCAG AA) on the page, on cards
+   and on raised parts. Nuxt UI sets its own on .light and .dark, so these have to be
+   there too. */
+:root,
+.light {
+    --ui-primary: var(--ui-color-primary-600);
+    --ui-success: var(--color-green-800);
+    --ui-warning: var(--color-amber-800);
+    --ui-error: var(--color-red-700);
+    --ui-info: var(--color-azure-600);
+    --ui-text-dimmed: #69737f;
+}
+
+/* Dark is dark grey rather than black, its text off-white rather than white, and
+   each layer up is lighter: page (muted), cards (bg), raised parts (elevated). */
 .dark {
     --ui-primary: var(--ui-color-primary-400);
+    --ui-success: #6cc795;
+    --ui-warning: #e3b45c;
+    --ui-error: #f08a8a;
+    --ui-info: var(--color-azure-400);
+    --ui-bg-muted: var(--color-ink-950);
+    --ui-border: #39424f;
+    --ui-border-muted: #39424f;
+    --ui-border-accented: #4b5767;
+    --ui-text-highlighted: #eceff3;
+    --ui-text: #d0d6de;
+    --ui-text-muted: #a3adba;
+    --ui-text-dimmed: #96a0ae;
+    /* Hand-written text-gray-500 has no dark version and is too dark to read here. */
+    --color-gray-500: var(--ui-text-muted);
 }
 
 /* Show a hand cursor on anything clickable, and a "not allowed" cursor on

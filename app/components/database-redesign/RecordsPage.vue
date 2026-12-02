@@ -31,7 +31,7 @@
 
 <template>
   <UContainer class="space-y-6 py-8">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h1 class="text-xl font-bold">All records</h1>
       <SemesterFilter :model-value="semesterId" @update:model-value="request" />
     </div>

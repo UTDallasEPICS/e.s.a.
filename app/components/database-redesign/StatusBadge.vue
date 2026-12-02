@@ -3,16 +3,20 @@
 
   const props = defineProps<{ status: string }>()
 
-  const styles: Record<string, string> = {
-    Active: 'background:#dcfce7;color:#166534',
-    New: 'background:#dce8cf;color:#244c20',
-    'In Progress': 'background:#dcfce7;color:#166534',
-    Paused: 'background:#fef9c3;color:#854d0e',
-    Completed: 'background:#dbeafe;color:#1d4ed8',
-    Dropped: 'background:#fee2e2;color:#991b1b',
+  // A faint tint with text of the same colour; both follow light/dark.
+  const colors: Record<string, string> = {
+    Active: 'var(--ui-success)',
+    New: 'var(--ui-info)',
+    'In Progress': 'var(--ui-success)',
+    Paused: 'var(--ui-warning)',
+    Completed: 'var(--ui-text-muted)',
+    Dropped: 'var(--ui-error)',
   }
 
-  const style = computed(() => styles[props.status] ?? 'background:#f0ede6;color:#3d2a00')
+  const style = computed(() => {
+    const color = colors[props.status] ?? 'var(--ui-text-muted)'
+    return { color, background: `color-mix(in srgb, ${color} 12%, transparent)` }
+  })
 </script>
 
 <template>

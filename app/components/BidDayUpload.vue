@@ -137,7 +137,7 @@
 </script>
 
 <template>
-  <div class="rounded-lg border border-gray-200 dark:border-gray-800">
+  <div class="overflow-hidden rounded-lg border border-gray-200 bg-default dark:border-gray-800">
     <div class="flex items-center gap-2 p-3">
       <UButton
         v-if="savedCount && !replacing"
@@ -199,8 +199,8 @@
         class="bid-paper overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-gray-300 dark:bg-gray-800 dark:ring-gray-700"
       >
         <div class="flex items-center gap-2 border-b border-gray-200 px-4 py-2.5 dark:border-gray-700">
-          <UIcon name="i-heroicons-document-text" class="size-5 shrink-0 text-gray-400" />
-          <span class="truncate text-sm font-medium text-gray-900 dark:text-white">{{ savedFile.fileName }}</span>
+          <UIcon name="i-heroicons-document-text" class="size-5 shrink-0 text-dimmed" />
+          <span class="truncate text-sm font-medium text-highlighted">{{ savedFile.fileName }}</span>
           <span class="ms-auto shrink-0 text-xs text-gray-500">
             {{ savedFile.rows.length }} rows · {{ savedFile.columns.length }} columns
           </span>
@@ -249,7 +249,7 @@
           :title="`${parseErrors.length} error(s). Nothing was uploaded.`"
         />
         <ul class="max-h-64 space-y-1 overflow-y-auto text-sm">
-          <li v-for="(err, i) in parseErrors" :key="i" class="text-red-600 dark:text-red-400">
+          <li v-for="(err, i) in parseErrors" :key="i" class="text-error">
             Row {{ err.row }}: {{ err.message }}
           </li>
         </ul>

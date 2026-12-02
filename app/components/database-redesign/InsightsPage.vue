@@ -545,6 +545,8 @@
     <div
       style="
         display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
         align-items: center;
         justify-content: space-between;
         margin-bottom: 20px;
@@ -564,8 +566,8 @@
           :disabled="exporting"
           style="
             padding: 6px 14px;
-            background: var(--ui-text-highlighted);
-            color: var(--ui-bg);
+            background: var(--ui-primary);
+            color: var(--ui-text-inverted);
             border: none;
             border-radius: 6px;
             font-size: 12.5px;
@@ -790,14 +792,14 @@
 
     <!-- Key metrics -->
     <div
-      style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 22px"
+      style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin-bottom: 22px"
     >
       <div class="stat-card" style="text-align: center; padding: 20px">
         <div
           style="
             font-size: 34px;
             font-weight: 700;
-            color: var(--ui-primary);
+            color: var(--ui-text-highlighted);
             font-family: 'JetBrains Mono', monospace;
             margin-bottom: 6px;
           "
@@ -813,7 +815,7 @@
           style="
             font-size: 34px;
             font-weight: 700;
-            color: var(--ui-success);
+            color: var(--ui-text-highlighted);
             font-family: 'JetBrains Mono', monospace;
             margin-bottom: 6px;
           "
@@ -829,7 +831,7 @@
           style="
             font-size: 34px;
             font-weight: 700;
-            color: var(--ui-warning);
+            color: var(--ui-text-highlighted);
             font-family: 'JetBrains Mono', monospace;
             margin-bottom: 6px;
           "
@@ -843,7 +845,7 @@
     </div>
 
     <!-- Student profile charts -->
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; margin-bottom: 18px">
       <div id="insight-class-standing" class="stat-card">
         <div class="chart-title-row">
           <div class="font-display">Class Standing</div>
@@ -939,7 +941,7 @@
     </div>
 
     <!-- Official demographic charts -->
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px">
       <div id="insight-gender-distribution" class="stat-card">
         <div class="chart-title-row">
           <div class="font-display">Gender Distribution</div>

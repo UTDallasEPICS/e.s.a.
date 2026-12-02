@@ -169,7 +169,14 @@
       })),
     ]
   })
-  const chartPalette = ['#075b91', '#0f766e', '#d97706', '#7c3aed', '#dc2626', '#0891b2', '#65a30d']
+  // The charts draw on a canvas, which can't read CSS colours, so they follow
+  // light/dark here.
+  const colorMode = useColorMode()
+  const chartColors = computed(() =>
+    colorMode.value === 'dark'
+      ? { series: CHART_PALETTE.dark, text: '#a3adba', grid: '#39424f', card: '#20262f' }
+      : { series: CHART_PALETTE.light, text: '#616b7a', grid: '#dde1e7', card: '#ffffff' }
+  )
   const aiAnalyticsChartType = computed<AIChartType>(() =>
     aiAnalyticsView.value === 'table' || aiAnalyticsView.value === 'summary'
       ? 'bar'
@@ -297,12 +304,13 @@
                 : {}),
             }))
           : values
-      const color = chartPalette[seriesIndex % chartPalette.length] ?? '#075b91'
+      const { series: palette, card } = chartColors.value
+      const color = palette[seriesIndex % palette.length]!
       return {
         label,
         data,
-        backgroundColor: isCircular ? chartPalette : type === 'area' ? `${color}33` : color,
-        borderColor: isCircular ? '#ffffff' : color,
+        backgroundColor: isCircular ? palette : type === 'area' ? `${color}33` : color,
+        borderColor: isCircular ? card : color,
         borderWidth: isCircular ? 2 : 1,
         borderRadius: ['bar', 'horizontalBar', 'stackedBar'].includes(type) ? 10 : undefined,
         borderSkipped: ['bar', 'horizontalBar', 'stackedBar'].includes(type) ? false : undefined,
@@ -328,10 +336,11 @@
     const base = {
       responsive: true,
       maintainAspectRatio: false,
+      color: chartColors.value.text,
       animation: { duration: 500 },
       indexAxis: type === 'horizontalBar' ? 'y' : 'x',
       plugins: {
-        legend: { display: showLegend, position: 'right' },
+        legend: { display: showLegend, position: 'right', labels: { color: chartColors.value.text } },
         tooltip: {
           backgroundColor: '#1f2937',
           titleColor: '#ffffff',
@@ -360,9 +369,9 @@
           x: {
             type: 'linear',
             ticks: { callback: (index: number) => labels[index] ?? '' },
-            grid: { color: '#edf0f2' },
+            grid: { color: chartColors.value.grid },
           },
-          y: { beginAtZero: true, grid: { color: '#edf0f2' } },
+          y: { beginAtZero: true, grid: { color: chartColors.value.grid } },
         },
       } as unknown as ChartOptions<ChartJsType>
     }
@@ -370,12 +379,12 @@
     const isHorizontal = type === 'horizontalBar'
     const scales = isHorizontal
       ? {
-          x: { beginAtZero: true, stacked: isStacked, grid: { color: '#edf0f2' } },
+          x: { beginAtZero: true, stacked: isStacked, grid: { color: chartColors.value.grid } },
           y: { stacked: isStacked, grid: { display: false } },
         }
       : {
           x: { stacked: isStacked, grid: { display: false } },
-          y: { beginAtZero: true, stacked: isStacked, grid: { color: '#edf0f2' } },
+          y: { beginAtZero: true, stacked: isStacked, grid: { color: chartColors.value.grid } },
         }
     return { ...base, scales } as unknown as ChartOptions<ChartJsType>
   }
@@ -785,7 +794,6 @@
       label: 'Enrolled Students',
       value: enrollmentCount.value,
       sub: selectedSemesterLabel.value,
-      tone: 'accent',
     },
     {
       label: 'Active Projects',
@@ -794,7 +802,6 @@
         selectedSemester.value === 'all'
           ? `${newProjectsCount.value} projects started across the program`
           : `${newProjectsCount.value} new this semester`,
-      tone: 'green',
     },
   ])
 
@@ -808,8 +815,8 @@
     ).length
   }
   const courseStats = computed(() => [
-    { label: 'EPCS 2200', value: courseCount('EPCS 2200'), tone: 'gold' },
-    { label: 'EPCS 3200', value: courseCount('EPCS 3200'), tone: 'teal' },
+    { label: 'EPCS 2200', value: courseCount('EPCS 2200') },
+    { label: 'EPCS 3200', value: courseCount('EPCS 3200') },
   ])
 
   function isPinned(key: string) {
@@ -854,8 +861,9 @@
         display: flex;
         align-items: center;
         margin-bottom: 24px;
-        border: 1px solid var(--ui-text-muted);
+        border: 1px solid var(--ui-border-accented);
         border-radius: 10px;
+        background: var(--ui-bg);
         overflow: hidden;
       "
     >
@@ -900,7 +908,7 @@
       style="
         margin-bottom: 24px;
         padding: 20px;
-        border: 1px solid #ddd;
+        border: 1px solid var(--ui-border);
         border-radius: 10px;
         background: white;
       "
@@ -1341,7 +1349,7 @@
 
           <div v-else>Project count unavailable.</div>
 
-          <p style="margin-top: 8px; color: #555">Projects matching your search</p>
+          <p style="margin-top: 8px; color: var(--ui-text-muted)">Projects matching your search</p>
         </div>
 
         <div
@@ -1367,11 +1375,11 @@
             {{ aiStudentCount }}
           </div>
 
-          <div v-else style="font-size: 16px; color: #555">
+          <div v-else style="font-size: 16px; color: var(--ui-text-muted)">
             Enrollment count unavailable or suppressed.
           </div>
 
-          <p style="margin-top: 8px; color: #555">Students enrolled in {{ aiResultSemester }}</p>
+          <p style="margin-top: 8px; color: var(--ui-text-muted)">Students enrolled in {{ aiResultSemester }}</p>
         </div>
 
         <p
@@ -1407,7 +1415,7 @@
           style="
             border: 1px solid var(--ui-border);
             border-radius: 14px;
-            overflow: hidden;
+            overflow-x: auto;
             margin-top: 24px;
             background: var(--ui-bg);
           "
@@ -1477,7 +1485,7 @@
           </table>
         </div>
 
-        <p v-if="!aiV1Response" style="margin-top: 12px; font-size: 12px; color: #666">
+        <p v-if="!aiV1Response" style="margin-top: 12px; font-size: 12px; color: var(--ui-text-muted)">
           <template v-if="['search_projects', 'count_projects'].includes(aiResultOperation)">
             Source: ESA database.
           </template>
@@ -1490,7 +1498,7 @@
     </div>
     <div class="dashboard-stats">
       <div v-for="stat in stats" :key="stat.label" class="stat-card metric-card">
-        <div class="metric-value" :class="`metric-${stat.tone}`">{{ stat.value }}</div>
+        <div class="metric-value">{{ stat.value }}</div>
         <div class="metric-label">{{ stat.label }}</div>
         <div class="metric-sub">{{ stat.sub }}</div>
       </div>
@@ -1500,7 +1508,7 @@
 
         <div class="course-enrollment-split">
           <div v-for="course in courseStats" :key="course.label" class="course-enrollment-item">
-            <div class="metric-value" :class="`metric-${course.tone}`">
+            <div class="metric-value">
               {{ course.value }}
             </div>
             <div class="metric-label">{{ course.label }} Students</div>
@@ -1547,52 +1555,55 @@
           </div>
           <button class="text-button" @click="emit('navigate', 'projects')">View projects</button>
         </div>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Project</th>
-              <th>Community Partner</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="project in filteredProjects.slice(0, 8)" :key="project.id">
-              <td>
-                <button class="record-link" @click="openDashboardProject(project)">
-                  {{ project.name }}
-                </button>
-              </td>
-              <td class="muted-cell">{{ getPartnerById(project.partnerId)?.name }}</td>
-              <td><StatusBadge :status="getDashboardProjectStatus(project)" /></td>
-              <td>
-                <button
-                  class="pin-button"
-                  :class="{ active: isPinned(`project:${project.id}`) }"
-                  @click="
-                    emit('togglePin', {
-                      key: `project:${project.id}`,
-                      type: 'project',
-                      id: project.id,
-                      title: project.name,
-                      subtitle: getPartnerById(project.partnerId)?.name ?? '',
-                    })
-                  "
-                >
-                  {{ isPinned(`project:${project.id}`) ? 'Pinned' : 'Pin' }}
-                </button>
-              </td>
-            </tr>
-            <tr v-if="!filteredProjects.length">
-              <td colspan="4" class="empty-cell">No projects recorded for this selection.</td>
-            </tr>
-            <tr v-else-if="filteredProjects.length > 8">
-              <td colspan="4" class="empty-cell">
-                {{ filteredProjects.length - 8 }} more projects available in the Projects view.
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- Scrolls sideways on a phone. -->
+        <div style="overflow-x: auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Project</th>
+                <th>Community Partner</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="project in filteredProjects.slice(0, 8)" :key="project.id">
+                <td>
+                  <button class="record-link" @click="openDashboardProject(project)">
+                    {{ project.name }}
+                  </button>
+                </td>
+                <td class="muted-cell">{{ getPartnerById(project.partnerId)?.name }}</td>
+                <td><StatusBadge :status="getDashboardProjectStatus(project)" /></td>
+                <td>
+                  <button
+                    class="pin-button"
+                    :class="{ active: isPinned(`project:${project.id}`) }"
+                    @click="
+                      emit('togglePin', {
+                        key: `project:${project.id}`,
+                        type: 'project',
+                        id: project.id,
+                        title: project.name,
+                        subtitle: getPartnerById(project.partnerId)?.name ?? '',
+                      })
+                    "
+                  >
+                    {{ isPinned(`project:${project.id}`) ? 'Pinned' : 'Pin' }}
+                  </button>
+                </td>
+              </tr>
+              <tr v-if="!filteredProjects.length">
+                <td colspan="4" class="empty-cell">No projects recorded for this selection.</td>
+              </tr>
+              <tr v-else-if="filteredProjects.length > 8">
+                <td colspan="4" class="empty-cell">
+                  {{ filteredProjects.length - 8 }} more projects available in the Projects view.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
     <div
@@ -1652,7 +1663,7 @@
             class="secondary-button"
             :style="
               popupSemester === semesterId
-                ? { background: 'var(--ui-text-highlighted)', color: 'var(--ui-bg)' }
+                ? { background: 'var(--ui-primary)', color: 'var(--ui-text-inverted)' }
                 : {}
             "
             @click="popupSemester = semesterId"

@@ -67,7 +67,7 @@
 <template>
   <UContainer class="py-10">
     <div class="mb-8">
-      <h1 class="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+      <h1 class="text-3xl font-bold tracking-tight text-highlighted">
         User Management
       </h1>
       <p class="mt-1 text-gray-500 dark:text-gray-400">Registered users of the application.</p>
@@ -100,7 +100,7 @@
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-check-circle-20-solid" class="h-5 w-5 text-gray-500" />
-              <h2 class="text-base leading-7 font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-base leading-7 font-semibold text-highlighted">
                 Active Users
               </h2>
             </div>
@@ -120,7 +120,7 @@
               <UAvatar :src="getImageLink(user)" :alt="user.name" size="md" :as="{ img: 'img' }" />
               <div>
                 <div class="flex items-center gap-2">
-                  <p class="font-medium text-gray-900 dark:text-white">{{ user.name }}</p>
+                  <p class="font-medium text-highlighted">{{ user.name }}</p>
                   <UBadge v-if="user.role === 'ADMIN'" color="neutral" variant="subtle" size="sm">
                     Admin
                   </UBadge>
@@ -184,7 +184,7 @@
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-no-symbol-20-solid" class="h-5 w-5 text-gray-500" />
-              <h2 class="text-base leading-7 font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-base leading-7 font-semibold text-highlighted">
                 Inactive Users
               </h2>
             </div>
@@ -203,7 +203,7 @@
             <div class="flex items-center gap-3">
               <UAvatar :src="getImageLink(user)" :alt="user.name" size="md" :as="{ img: 'img' }" />
               <div>
-                <p class="font-medium text-gray-900 dark:text-white">{{ user.name }}</p>
+                <p class="font-medium text-highlighted">{{ user.name }}</p>
                 <p class="text-sm text-gray-500 dark:text-gray-400">{{ user.email }}</p>
               </div>
               <UBadge

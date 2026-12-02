@@ -444,7 +444,7 @@
       </div>
     </details>
 
-    <div class="stat-card" style="padding: 0; overflow: hidden">
+    <div class="stat-card" style="padding: 0; overflow-x: auto">
       <table class="data-table">
         <thead>
           <tr>

@@ -8,4 +8,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     openrouterApiKey: '',
   },
+
+  // The browser tests build into their own folder, so a running `pnpm dev` is left alone.
+  ...(process.env.ESA_TEST_BUILD && {
+    buildDir: `${process.env.ESA_TEST_BUILD}/nuxt`,
+    nitro: { output: { dir: `${process.env.ESA_TEST_BUILD}/output` } },
+  }),
 })

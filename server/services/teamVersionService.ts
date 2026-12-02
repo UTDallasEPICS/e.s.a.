@@ -111,6 +111,14 @@ const saveVersion = async (
   }
 }
 
+// Where a saved version had each student, by student id. Null when it's gone.
+const getPlacements = async (id: string): Promise<Record<string, string> | null> => {
+  const version = await prisma.teamVersion.findUnique({ where: { id } })
+  if (!version) return null
+  const placements: Placement[] = JSON.parse(version.memberships)
+  return Object.fromEntries(placements.map((p) => [p.studentId, p.teamId]))
+}
+
 // Staff can describe a version in their own words ("Mentor approved"); this
 // replaces the automatic note such as "Saved" or "Before regenerating".
 const describeVersion = async (id: string, note: string): Promise<void> => {
@@ -201,6 +209,7 @@ const unmarkFinal = async (id: string): Promise<void> => {
 
 export default {
   listVersions,
+  getPlacements,
   saveVersion,
   restoreVersion,
   markFinal,
