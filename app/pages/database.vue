@@ -97,7 +97,6 @@
       raceChart: '#a5b4fc',
     },
   }
-  let savedPalettes: Partial<ThemePalettes> = {}
   const colorPalettes = ref<ThemePalettes>({
     light: { ...defaultPalettes.light },
     dark: { ...defaultPalettes.dark },
@@ -121,9 +120,7 @@
   watch(
     pinnedItems,
     (items) => {
-      if (import.meta.client) {
-        localStorage.setItem('epics-pinned-items', JSON.stringify(items))
-      }
+      if (import.meta.client) saveLocally('epics-pinned-items', items)
     },
     { deep: true }
   )
@@ -131,9 +128,7 @@
   watch(
     graphDisplay,
     (value) => {
-      if (import.meta.client) {
-        localStorage.setItem('epics-graph-display', JSON.stringify(value))
-      }
+      if (import.meta.client) saveLocally('epics-graph-display', value)
     },
     { deep: true }
   )
@@ -152,10 +147,17 @@
       root.setProperty('--gender-chart', palette.genderChart)
       root.setProperty('--gender-chart-secondary', palette.genderChartSecondary)
       root.setProperty('--race-chart', palette.raceChart)
-      localStorage.setItem('epics-color-palettes', JSON.stringify(palettes))
+      saveLocally('epics-color-palettes', palettes)
     },
     { deep: true }
   )
+
+  // Remembering settings is a convenience: a private window or blocked storage just skips it.
+  function saveLocally(key: string, value: unknown) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value))
+    } catch {}
+  }
 
   function updateColor(key: keyof ColorPalette, value: string) {
     colorPalettes.value[theme.value][key] = value
@@ -262,9 +264,19 @@
   })
   onMounted(() => {
     load()
-    colorPalettes.value = {
-      light: { ...defaultPalettes.light },
-      dark: { ...defaultPalettes.dark },
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem('epics-color-palettes') ?? '{}'
+      ) as Partial<ThemePalettes>
+      colorPalettes.value = {
+        light: { ...defaultPalettes.light, ...saved.light },
+        dark: { ...defaultPalettes.dark, ...saved.dark },
+      }
+    } catch {
+      colorPalettes.value = {
+        light: { ...defaultPalettes.light },
+        dark: { ...defaultPalettes.dark },
+      }
     }
 
     try {

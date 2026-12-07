@@ -881,16 +881,28 @@
   // A refresh can open straight on a semester (see "Keep your place"), so this first
   // runs during server rendering — useRequestFetch passes the login cookie along.
   const requestFetch = useRequestFetch()
+  // Only the newest request may fill the list, so a slow answer for the day you just
+  // left can't show that day's versions on this one.
+  let versionsRequest = 0
   async function refreshVersions() {
+    const request = ++versionsRequest
     if (!semesterId.value) return (versionList.value = null)
-    versionList.value = await requestFetch<TeamVersionList>('/api/team-formation/versions', {
+    const list = await requestFetch<TeamVersionList>('/api/team-formation/versions', {
       query: { semesterId: semesterId.value, meetingDay: meetingDay.value },
     })
+    if (request === versionsRequest) versionList.value = list
   }
-  watch([semesterId, meetingDay], refreshVersions, { immediate: true })
+  async function refreshVersionsQuietly() {
+    try {
+      await refreshVersions()
+    } catch (e: any) {
+      versionError.value = e?.data?.message ?? e?.message ?? 'Failed to load the versions.'
+    }
+  }
+  watch([semesterId, meetingDay], refreshVersionsQuietly, { immediate: true })
   // Every move, swap and lock reloads the teams, so check again whether the board
   // still matches a saved version; otherwise Save stays off after an edit.
-  watch(projectsForSemester, refreshVersions)
+  watch(projectsForSemester, refreshVersionsQuietly)
 
   async function saveVersion() {
     versionBusy.value = true
@@ -918,7 +930,13 @@
   const goBackTarget = ref<TeamVersionRead | null>(null)
 
   async function restoreVersion(version: TeamVersionRead) {
-    await refreshVersions()
+    versionError.value = null
+    try {
+      await refreshVersions()
+    } catch (e: any) {
+      versionError.value = e?.data?.message ?? e?.message ?? 'Failed to load the versions.'
+      return
+    }
     if (!boardIsSaved.value && dayHasStudents.value) {
       goBackTarget.value = version
       return
@@ -1502,7 +1520,12 @@
 
   function canDropStudentOn(teamId: string) {
     const drag = boardDrag.value
-    return drag?.kind === 'student' && drag.fromTeamId !== teamId && onWorkbench(teamId)
+    return (
+      drag?.kind === 'student' &&
+      drag.fromTeamId !== teamId &&
+      onWorkbench(teamId) &&
+      !isTeamLocked(teamId)
+    )
   }
 
   function onAreaDragOver(event: DragEvent, area: 'workbench' | 'grid') {
@@ -1931,6 +1954,15 @@
     const from = teamById(fromTeamId)
     const to = teamById(toTeamId)
     if (!from || !to) return
+    // A team whose every student is locked is final: adding someone would quietly unlock it.
+    if (isTeamLocked(to.id)) {
+      toast.add({
+        title: `${to.projectName} is locked`,
+        description: 'Unlock the team first to add someone to it.',
+        color: 'warning',
+      })
+      return
+    }
     if (ruleWarnings(studentId, from, to).length && !(await confirmMove(studentId, from, to))) return
     // A row that's gone from under the dialog (say, the day changed) isn't moved.
     if (boardBusy.value || !membershipOn(studentId, from.id)) return

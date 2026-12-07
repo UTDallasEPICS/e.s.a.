@@ -263,6 +263,27 @@ test('locking a whole team sends it back to the grid, and unlocking restores it'
   await expect.poll(board.placements).toEqual(before)
 })
 
+test('a team left with only locked students takes no one new', async ({ board, page, db }) => {
+  // Everyone on Open Library Kiosk is locked except Sol.
+  await db.membership.updateMany({
+    where: { teamId: teamId('open'), studentId: { not: studentId('Sol Open') } },
+    data: { locked: true },
+  })
+  await board.open([...ALL])
+  await board.cell('Sol Open', 'short').click()
+  const moveAnyway = board.dialog().getByRole('button', { name: 'Move anyway' })
+  await expect(moveAnyway.or(page.getByText('Moved Sol Open'))).toBeVisible()
+  if (await moveAnyway.isVisible()) await moveAnyway.click()
+  await board.expectOn(studentId('Sol Open'), 'short')
+
+  // The team is now fully locked, so moving Lee onto it must be refused.
+  await board.cell('Lee Mid', 'open').click()
+  await expect(page.getByText('Open Library Kiosk is locked')).toBeVisible()
+  await board.expectOn(studentId('Lee Mid'), 'unbroken')
+  const open = await db.membership.findMany({ where: { teamId: teamId('open') } })
+  expect(open.every((m) => m.locked)).toBe(true)
+})
+
 test('Improve opens, fits, and its swap saves both students', async ({ board, page }) => {
   await board.open([...ALL])
   await page.getByRole('button', { name: 'Improve', exact: true }).first().click()
