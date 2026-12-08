@@ -28,3 +28,5 @@ logs
 
 # Local benchmarking data (contains student PII, never commit)
 /data
+.venv-project-pdf/
+server/services/project-pdf/__pycache__/

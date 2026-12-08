@@ -204,6 +204,8 @@
     downloadCsv(`${dayLabel} Teams - ${selectedSemesterLabel.value}${draft}.csv`, rows)
   }
 
+  const missingDescriptionProjectCount = computed(() => projectsForSemester.value.filter(p => !p.description?.trim()).length)
+
   // ── Bid file upload ──────────────────────────────────────────────────────────
 
   // Each day's bid file is uploaded in its own BidDayUpload card (Bid Files step), so
@@ -2035,6 +2037,7 @@
           @imported="refreshAfterBidImport"
         />
       </div>
+      <UAlert v-if="missingDescriptionProjectCount" color="warning" variant="subtle" title="Add project briefs for skill matching" :description="`${missingDescriptionProjectCount} projects need descriptions. Choose project PDFs with each bid CSV, or use Import project PDFs on an uploaded day above. Review and save the briefs before generating teams.`" />
     </section>
 
     <div v-if="activeSection === 3" class="flex flex-wrap items-center gap-2">

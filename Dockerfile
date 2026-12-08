@@ -22,6 +22,10 @@ RUN pnpm run build
 # Deployment container
 FROM node:lts-alpine AS deployment
 WORKDIR /app
+RUN apk add --no-cache python3 py3-pip && python3 -m venv /opt/project-pdf
+COPY server/services/project-pdf/requirements.txt /tmp/project-pdf-requirements.txt
+RUN /opt/project-pdf/bin/pip install --no-cache-dir -r /tmp/project-pdf-requirements.txt
+ENV PROJECT_PDF_PYTHON=/opt/project-pdf/bin/python
 COPY --from=builder /app/.output ./
 EXPOSE 3000
 CMD ["node", "./server/index.mjs"]
