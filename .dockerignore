@@ -7,3 +7,8 @@ README.md
 dockerfile
 .dockerignore
 prisma/generated
+.env.*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

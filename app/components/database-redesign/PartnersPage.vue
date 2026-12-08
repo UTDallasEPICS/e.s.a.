@@ -1,13 +1,35 @@
 <script setup lang="ts">
+  /**
+   * Purpose
+   * Render the partners page part of the ESA interface.
+   * 
+   * Inputs
+   * - The component’s props, shared state, and any user actions it handles.
+   * 
+   * Outputs
+   * - Rendered controls or content, plus events exposed to the parent where applicable.
+   * 
+   * Pseudocode
+   * Read the inputs → prepare values for display → render the template → respond to user actions.
+   */
+  // Use defineProps to initialize props.
+  const props = defineProps<{ initialPartnerId?: string | null }>()
   import { partners, projects, students } from '../data'
   import StatusBadge from './StatusBadge.vue'
 
+  // Use useState to initialize semester.
+  const semester = useState<string>('epics-selected-semester', () => 'FA26')
+  // Define the helper that will partner projects.
   function partnerProjects(partnerId: string) {
-    return projects.filter((p) => p.partnerId === partnerId)
+    // Pass projects.filter((p) => p.partnerId === partnerId && (semester.value === 'all' || p.semesters.include back to the caller.
+    return projects.filter((p) => p.partnerId === partnerId && (semester.value === 'all' || p.semesters.includes(semester.value))).sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base',numeric:true}))
   }
 
+  // Define the helper that will partner student count.
   function partnerStudentCount(partnerId: string) {
+    // Use partnerProjects to initialize prs.
     const prs = partnerProjects(partnerId)
+    // Pass new Set( prs.flatMap((pr) => students.filter((s) => s.projects.includes(pr.id)).map((s) => s.id)) ). back to the caller.
     return new Set(
       prs.flatMap((pr) => students.filter((s) => s.projects.includes(pr.id)).map((s) => s.id))
     ).size
@@ -18,14 +40,14 @@
   <div style="padding: 28px 32px">
     <h1
       class="font-display"
-      style="font-size: 20px; font-weight: 700; color: #1a3a1a; margin-bottom: 18px"
+      style="font-size: 20px; font-weight: 700; color: var(--primary, #1a3a1a); margin-bottom: 18px"
     >
       Project Partners
     </h1>
     <div
       style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px"
     >
-      <div v-for="partner in partners" :key="partner.id" class="stat-card">
+      <div v-for="partner in partners.filter(partner => !props.initialPartnerId || partner.id === props.initialPartnerId)" :key="partner.id" class="stat-card">
         <div
           style="
             display: flex;
@@ -35,29 +57,29 @@
           "
         >
           <div>
-            <div style="font-weight: 700; font-size: 15px; color: #1a3a1a; margin-bottom: 2px">
+            <div style="font-weight: 700; font-size: 15px; color: var(--primary, #1a3a1a); margin-bottom: 2px">
               {{ partner.name }}
             </div>
-            <div style="font-size: 12.5px; color: #5a6b52">
+            <div style="font-size: 12.5px; color: var(--muted-foreground, #5a6b52)">
               Primary Contact: {{ partner.contact }}
             </div>
           </div>
           <span class="badge" style="background: #d4edda; color: #145214"
-            >{{ partner.activeProjects }} active</span
+            >{{ partnerProjects(partner.id).length }} in selection</span
           >
         </div>
-        <div style="font-size: 12px; color: #5a6b52; margin-bottom: 12px">
+        <div style="font-size: 12px; color: var(--muted-foreground, #5a6b52); margin-bottom: 12px">
           <div>{{ partner.email }}</div>
           <div>{{ partner.phone }}</div>
         </div>
-        <div style="border-top: 1px solid #cdd8c5; padding-top: 12px">
+        <div style="border-top: 1px solid var(--border, #cdd8c5); padding-top: 12px">
           <div
             style="
               font-size: 10.5px;
               font-weight: 700;
               text-transform: uppercase;
               letter-spacing: 0.06em;
-              color: #5a6b52;
+              color: var(--muted-foreground, #5a6b52);
               margin-bottom: 8px;
             "
           >
@@ -79,7 +101,7 @@
         </div>
         <div
           style="
-            border-top: 1px solid #cdd8c5;
+            border-top: 1px solid var(--border, #cdd8c5);
             margin-top: 10px;
             padding-top: 10px;
             display: flex;
@@ -90,13 +112,13 @@
             <div class="mono" style="font-weight: 700; font-size: 16px; color: #2d6a2d">
               {{ partnerProjects(partner.id).length }}
             </div>
-            <div style="font-size: 11px; color: #5a6b52">total projects</div>
+            <div style="font-size: 11px; color: var(--muted-foreground, #5a6b52)">total projects</div>
           </div>
           <div>
-            <div class="mono" style="font-weight: 700; font-size: 16px; color: #c45c1a">
+            <div class="mono" style="font-weight: 700; font-size: 16px; color: var(--accent, #c45c1a)">
               {{ partnerStudentCount(partner.id) }}
             </div>
-            <div style="font-size: 11px; color: #5a6b52">total students</div>
+            <div style="font-size: 11px; color: var(--muted-foreground, #5a6b52)">total students</div>
           </div>
         </div>
       </div>

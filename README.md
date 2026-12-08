@@ -1,135 +1,73 @@
-# Nuxt Template (Better Auth + Prisma + SQLite)
+# EPICS Super App (ESA)
 
-A modern, production-ready Nuxt 4 template featuring a robust authentication system, ORM integration, and a clean UI foundation.
+ESA helps EPICS staff coordinate student enrollments, partner projects, teams, and semester reporting. The program workspace is at `/database-redesign`. Administrators manage users and access AI reports. Approved users can use the workflows available to their role. New accounts await approval after the first account bootstraps a fresh database as its administrator.
 
-## Features
+## Development setup
 
-- **Nuxt 4**: The latest and greatest from the Nuxt team.
-- **Better Auth**: Comprehensive authentication with **Email OTP** support.
-- **Prisma**: Type-safe ORM for interacting with the database.
-- **SQLite**: Lightweight, zero-configuration database, ideal for development and small-to-medium projects.
-- **Nuxt UI v3**: Beautiful, accessible, and customizable UI components built with Tailwind CSS.
-- **Nodemailer**: Pre-configured for sending verification emails via Gmail.
+Use Node.js 24 and an installed pnpm. From the repository root, in PowerShell:
 
-## Stack
-
-- **Framework**: [Nuxt](https://nuxt.com/)
-- **Auth**: [Better Auth](https://www.better-auth.com/)
-- **ORM**: [Prisma](https://www.prisma.io/)
-- **Database**: [SQLite](https://sqlite.org/)
-- **UI Framework**: [Nuxt UI](https://ui3.nuxt.com/)
-- **Email**: [Nodemailer](https://nodemailer.com/)
-
-## Getting Started
-
-### Want to use the template?
-
-See the [Template Usage docs](docs/template_usage.md). Otherwise, feel free to keep moving with the setup steps!
-
-### 1. Clone the repository
-
-```bash
-git clone <your-repo-url>
-cd nuxt-template
+```powershell
+pnpm install --frozen-lockfile
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-### 2. Install dependencies
+Before starting ESA, set a unique `BETTER_AUTH_SECRET` and keep `BETTER_AUTH_URL` equal to the local origin. To enable sign-in, configure the authorized SMTP account using `EMAIL_HOST`, `EMAIL_USER`, `EMAIL_PASS`, and `EMAIL_FROM`. The From address must be the SMTP account or an authorized alias. For AI Mode, add a server-side `NUXT_OPENROUTER_API_KEY`. Keep real values in the local environment or the deployment secret store.
 
-This project uses `pnpm`, but you can use `npm` as well.
-
-```bash
-pnpm install
+```powershell
+if (!(Test-Path dev.db)) { New-Item -ItemType File dev.db | Out-Null }
+pnpm exec prisma generate
+pnpm exec prisma migrate deploy
+pnpm dev --host 127.0.0.1 --port 5173
 ```
 
-### 3. Setup Environment Variables
+Open [the local workspace](http://127.0.0.1:5173/database-redesign). Go to [Sign in](http://127.0.0.1:5173/auth), enter your email, choose **Email Me a Code**, and enter the six-digit code delivered to your inbox. Password sign-in is disabled. On a fresh database, have the intended administrator sign in first. For subsequent accounts, an existing administrator approves access on the Users page. An SMTP authentication error such as `535` requires valid credentials for the configured sending account.
 
-Copy the example environment file and fill in your details.
+## Technology and integrations
 
-```bash
-cp .env.example .env
-```
+| Component | Use |
+| --- | --- |
+| Nuxt, Vue, TypeScript, Nuxt UI | Application routes, interface, and server API |
+| SQLite and Prisma | Local relational database, migrations, and generated client |
+| Better Auth and Nodemailer | Sessions and SMTP delivery of one-time sign-in codes |
+| OpenRouter | Interprets natural-language reporting requests. ESA validates the plan and calculates results from its records. |
+| Chart.js, vue-chartjs, jsPDF | Charts and downloadable reports |
+| Discord and GitHub (Octokit) | Configured team automation and repository management integrations |
+| pnpm and Docker | Dependency management and optional application packaging |
 
-Open `.env` and configure the following:
+## Pages and workflows
 
-- `DATABASE_URL`: The SQLite connection string (default: `file:./dev.db`).
-- `BETTER_AUTH_SECRET`: A secure random string for encryption. You can generate one using `openssl rand -hex 32`.
-- `BETTER_AUTH_URL`: The base URL of your application (default: `http://localhost:3000`).
-- `EMAIL_USER`: Your Gmail address (for OTP delivery).
-- `EMAIL_PASS`: Your Gmail App Password. [How to generate an App Password](https://support.google.com/accounts/answer/185833).
+| Page | Required operations |
+| --- | --- |
+| Dashboard | Select a semester, review enrollment and projects, run administrator AI reports, and open pinned results. |
+| Students | Search and filter students, review semester and project history, and manage student records from the workspace. |
+| Projects | Browse by semester, review partner and team details, and add or continue projects. |
+| Insights | Review semester trends, adjust chart options, and export reports. |
+| Settings | Adjust theme and typography, and review recovery or assignment history. |
+| Sign in and Inactive | Request and verify an email code, and explain pending approval. |
+| Users | Administrators approve accounts and manage user access. |
+| Database, Team Formation, and Automation | Use the operational views for database management, team formation, and configured integrations. |
 
-### 4. Database Setup
+- **Staff reporting** · Sign in → Dashboard → Students or Projects → Insights → export a report.
+- **Administrator onboarding** · Sign in → Users → approve an account → the approved user signs in through their own email code.
+- **Administrator AI reporting** · Sign in → Dashboard → AI Mode → ask a question → inspect, refine, print, or pin the result.
+- **Team coordination** · Sign in → review enrollment and projects → Team Formation → use authorized automation when configured.
 
-Initialize your SQLite database and run migrations. You will need to run this command anytime you need to change or create a database.
-If there are any migrations that need to be run, the command will ask for a name for the migration. You can simply hit enter, or name your migration.
+## Database and imports
 
-```bash
-pnpm prisma:reset
-```
+- `prisma/schema.prisma` defines SQLite tables. `prisma/migrations/` contains schema migrations. Use `pnpm exec prisma migrate deploy` to apply them without resetting the database.
+- `pnpm exec prisma db seed` runs the verified snapshot import through `scripts/importVerifiedData.ts`. Run it only on an authorized database with the intended dataset. Review `scripts/importFall2026.ts` before running the separate Fall import.
+- The redesigned workspace also reads `app/components/verified-data.json` directly. Preserve the file structure if replacing it with an approved handoff dataset. Review roster snapshots and their Git history for sharing authorization before publishing. Keep credentials and local database files out of Git.
+- `pnpm prisma:reset` erases the configured database. Use it only for a disposable local database.
 
-### 5. Start the development server
+## Deployment and staging
 
-```bash
-pnpm dev
-```
+Build with `pnpm exec prisma generate` and `pnpm build`. Start the built server with `node .output/server/index.mjs`. Apply migrations to the intended database before starting the deployment. Provide runtime credentials through the environment, set `BETTER_AUTH_URL` to the deployed origin, and persist the SQLite file and any upload directory across restarts. The root Dockerfile packages the application. SQLite runs in-process, so a separate database container is unnecessary.
 
-Your application will be available at `http://localhost:3000`. This command also starts **Prisma Studio** automatically.
+The checked-in stage and production workflows are placeholders. A staging URL and the actual deployment procedure still need confirmation from Tushar Wani (`tusharwani` on Discord). Once available, record the URL here and verify sign-in, role access, and the workspace on staging before merging the release into the default branch.
 
-### 6. How to Login
+## Handoff files and checks
 
-Login requires an email address that already exists in the database.
-
-- **Option A: Use the seeded user**
-  Go to `/auth` and log in with `email@example.com`.
-- **Option B: Use your own email**
-  Update `prisma/seed.ts` with your email, then run `pnpm prisma:reset` to re-seed.
-
-**To get your OTP:**
-
-- Check your configured email inbox.
-- **Or**, check the **Prisma Studio** tab in your browser and look in the `Verification` table.
-
-## Project Structure
-
-- `app/`: Frontend code (pages, components, assets, composables).
-- `server/`: Backend code (API routes, authentication logic, database utilities).
-- `prisma/`: Database schema, migrations, and seed scripts.
-- `public/`: Static assets.
-
-## GitHub Actions Configuration
-
-**Important**: You must update the GitHub Actions workflow to point to your own repository and AWS configuration.
-
-### Update GitHub Actions
-
-Add the following Secrets and Variables to your repository:
-
-1. **ACTIONS_ROLE_ARN (Secret)**:
-
-   ```yaml
-   arn:aws:iam::YOUR-AWS-ACCOUNT-ID:role/YOUR-ROLE-NAME
-   ```
-
-2. **REPOSITORY (Variable)**:
-
-   ```yaml
-   your-repository-name
-   ```
-
-Optionally, you may update the AWS region.
-
-3. **AWS Region** (line 26 in `.github/workflows/main.yml`):
-   ```yaml
-   aws-region: your-aws-region
-   ```
-
-### Required AWS Setup
-
-Before the GitHub Actions will work, you need:
-
-1. **AWS ECR Repository**: Create a repository in Amazon ECR
-2. **IAM Role**: Create a role with GitHub Actions OIDC provider and ECR permissions
-3. **GitHub Secrets**: Ensure your repository has the necessary AWS permissions
-
-## License
-
-MIT
+- `app/` contains the frontend. `server/` contains APIs and integrations.
+- `figma/version 1/` and `figma/version 2/` contain the two exported designs.
+- `scripts/` contains import, validation, and maintenance commands. The [file walkthrough](docs/code-walkthrough/README.md) provides additional navigation.
+- `pnpm check:views` checks Vue templates. `pnpm test` runs the reporting and rendering suite. Data-dependent tests should use a disposable development database and the expected fixture dataset.
