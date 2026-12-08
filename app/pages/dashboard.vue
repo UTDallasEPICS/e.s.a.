@@ -12,7 +12,7 @@
    * Pseudocode
    * Read the inputs → prepare values for display → render the template → respond to user actions.
    */
-  import { ref, watch, onMounted } from 'vue'
+  import { computed, ref, watch, onMounted } from 'vue'
   import { students, projects, partners, semesters } from '~/components/data'
   import Dashboard from '~/components/database-redesign/Dashboard.vue'
   import StudentsPage from '~/components/database-redesign/StudentsPage.vue'
@@ -31,9 +31,23 @@
 
   import '~/components/database-redesign/figma-redesign.css'
 
+  definePageMeta({
+    key: 'esa-workspace',
+    middleware: (to) => {
+      const redirects: Record<string, string> = {
+        '/database-redesign': to.query.student ? '/students' : to.query.project ? '/projects' : to.query.partner ? '/partners' : '/dashboard',
+        '/student': '/students',
+        '/project': '/projects',
+        '/insight': '/insights',
+      }
+      const path = redirects[to.path.replace(/\/$/, '')]
+      if (path) return navigateTo({ path, query: to.query, hash: to.hash }, { replace: true })
+    },
+  })
+
   type Page = 'dashboard' | 'students' | 'projects' | 'partners' | 'insights' | 'intake' | 'settings'
-  // Store page as state so Vue reacts when it changes.
-  const page = ref<Page>('dashboard')
+  const route = useRoute()
+  const page = computed(() => (route.path.replace(/^\/|\/$/g, '') || 'dashboard') as Page)
   // Store theme as state so Vue reacts when it changes.
   const theme = ref<'light' | 'dark'>('light')
 
@@ -234,54 +248,20 @@
     else pinnedItems.value.push(item)
   }
 
-  // Define the helper that will go to page.
   function goToPage(nextPage: string) {
-    // Update page.value with the value on the right.
-    page.value = nextPage as Page
-    // Check whether nextPage === 'projects' before running this branch.
-    if (nextPage === 'projects') {
-      // Update selectedProjectId.value with the value on the right.
-      selectedProjectId.value = null
-      // Update selectedProjectSemester.value with the value on the right.
-      selectedProjectSemester.value = null
-    }
-    // Check whether nextPage === 'students' before running this branch.
-    if (nextPage === 'students') selectedStudentId.value = null
-    // Check whether nextPage === 'insights' before running this branch.
-    if (nextPage === 'insights') selectedInsightId.value = null
+    return navigateTo('/' + nextPage)
   }
 
-  // Define the helper that will open project.
   function openProject(projectId: string, semesterId?: string) {
-    // Update selectedProjectId.value with the value on the right.
-    selectedProjectId.value = projectId
-    // Update selectedProjectSemester.value with the value on the right.
-    selectedProjectSemester.value = semesterId ?? null
-    // Update page.value with the value on the right.
-    page.value = 'projects'
+    return navigateTo({ path: '/projects', query: { project: projectId, semester: semesterId } })
   }
 
-  // Define the helper that will open student.
   function openStudent(studentId: string, semesterId?: string) {
-    // Use students.find to initialize student.
-    const student = students.find((record) => record.id === studentId)
-    // Check whether semesterId before running this branch.
-    if (semesterId) contentSemester.value = semesterId
-    else if (student && !student.semesters.includes(contentSemester.value))
-      // Update contentSemester.value with the value on the right.
-      contentSemester.value = 'all'
-    // Update selectedStudentId.value with the value on the right.
-    selectedStudentId.value = studentId
-    // Update page.value with the value on the right.
-    page.value = 'students'
+    return navigateTo({ path: '/students', query: { student: studentId, semester: semesterId } })
   }
 
-  // Define the helper that will open insight.
   function openInsight(insightId: string) {
-    // Update selectedInsightId.value with the value on the right.
-    selectedInsightId.value = insightId
-    // Update page.value with the value on the right.
-    page.value = 'insights'
+    return navigateTo({ path: '/insights', query: { insight: insightId } })
   }
 
   // Define NAV for the steps below.
@@ -292,32 +272,24 @@
     { id: 'insights', label: 'Insights', marker: 'I' },
     { id: 'settings', label: 'Settings', marker: 'ST' },
   ]
-  // Call onMounted to run this step.
-  onMounted(() => {
-    // Define query for the steps below.
-    const query = new URLSearchParams(window.location.search)
-    // Use query.get to initialize semesterId.
-    const semesterId = query.get('semester')
-    // Check whether semesterId && semesters.some((s) => s.id === semesterId) before running this branch.
-    if (semesterId && semesters.some((s) => s.id === semesterId)) contentSemester.value = semesterId
-    // Use query.get to initialize studentId.
-    const studentId = query.get('student')
-    // Use query.get to initialize projectId.
-    const projectId = query.get('project')
-    // Use query.get to initialize partnerId.
-    const partnerId = query.get('partner')
-    // Check whether studentId && students.some((s) => s.id === studentId) before running this branch.
-    if (studentId && students.some((s) => s.id === studentId)) openStudent(studentId)
-    else if (projectId && projects.some((p) => p.id === projectId))
-      // Call openProject to run this step.
-      openProject(projectId, semesterId ?? undefined)
-    else if (partnerId && partners.some((p) => p.id === partnerId)) {
-      // Update selectedPartnerId.value with the value on the right.
-      selectedPartnerId.value = partnerId
-      // Update page.value with the value on the right.
-      page.value = 'partners'
-    }
+  watch(() => route.fullPath, () => {
+    const { semester, student, project, partner, insight } = route.query
+    const semesterId = typeof semester === 'string' && semesters.some((s) => s.id === semester)
+      ? semester : null
+    if (semesterId) contentSemester.value = semesterId
 
+    const studentRecord = page.value === 'students' && students.find((s) => s.id === student)
+    selectedStudentId.value = studentRecord ? studentRecord.id : null
+    if (studentRecord && !semesterId && !studentRecord.semesters.includes(contentSemester.value))
+      contentSemester.value = 'all'
+
+    selectedProjectId.value = page.value === 'projects' ? projects.find((p) => p.id === project)?.id ?? null : null
+    selectedProjectSemester.value = selectedProjectId.value ? semesterId : null
+    selectedPartnerId.value = page.value === 'partners' ? partners.find((p) => p.id === partner)?.id ?? null : null
+    selectedInsightId.value = page.value === 'insights' && typeof insight === 'string' ? insight : null
+  }, { immediate: true })
+
+  onMounted(() => {
     // Use localStorage.getItem to initialize savedTheme.
     const savedTheme = localStorage.getItem('epics-theme')
 
@@ -425,16 +397,17 @@
         </div>
       </div>
       <div style="flex: 1; min-width: 0">
-        <div
+        <a
           v-for="item in NAV"
           :key="item.id"
+          :href="'/' + item.id"
           class="nav-item"
           :class="{ active: page === item.id }"
-          @click="goToPage(item.id)"
+          :aria-current="page === item.id ? 'page' : undefined"
         >
-          <span class="nav-marker">{{ item.marker }}</span>
+          <span class="nav-marker" aria-hidden="true">{{ item.marker }}</span>
           <span class="nav-label">{{ item.label }}</span>
-        </div>
+        </a>
       </div>
       <div style="padding: 16px 18px; border-top: 1px solid rgba(255, 255, 255, 0.08)">
         <button

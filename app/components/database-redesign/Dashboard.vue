@@ -463,8 +463,9 @@
   function contentHref(reference: { type: string; id: string; semesterId?: string; url?: string }) {
     // Check whether reference.type === 'external' before running this branch.
     if (reference.type === 'external') return reference.url ?? '#'
-    // Pass `/database-redesign?${reference.type}=${encodeURIComponent(reference.id)}${reference.semesterId ? `& back to the caller.
-    return `/database-redesign?${reference.type}=${encodeURIComponent(reference.id)}${reference.semesterId ? `&semester=${encodeURIComponent(reference.semesterId)}` : ''}`
+    const query = new URLSearchParams({ [reference.type]: reference.id })
+    if (reference.semesterId) query.set('semester', reference.semesterId)
+    return `/${reference.type}s?${query}`
   }
   // Define the helper that will content references.
   function contentReferences(

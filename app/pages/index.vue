@@ -119,6 +119,7 @@
         <p class="mt-1 text-gray-500 dark:text-gray-400">Manage your account settings.</p>
       </div>
       <div class="flex justify-between gap-4 md:items-center">
+        <UButton to="/dashboard" label="Open Redesigned Dashboard" />
         <UModal :open="isModalOpen">
           <UButton
             color="success"

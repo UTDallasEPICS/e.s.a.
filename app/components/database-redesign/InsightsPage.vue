@@ -198,7 +198,7 @@
     () => props.initialInsightId,
     async (insightId) => {
       // Check whether !insightId before running this branch.
-      if (!insightId) return
+      if (!import.meta.client || !insightId) return
       await nextTick()
       // Call document .getElementById(`insight-${insightId}`) ?.scrollIntoView to run this step.
       document

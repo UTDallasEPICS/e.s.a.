@@ -12,6 +12,7 @@
  * Check for a direct lookup or follow-up → reuse a matching plan if available → ask the model when interpretation is needed.
  */
 import { createHash } from 'node:crypto'
+import { normalizeQuestionText } from './questionText'
 import {
   validateAcademicPlan,
   requestedAcademicChart,
@@ -63,7 +64,7 @@ export function localRefinement(previous: unknown, question: string): AcademicPl
   // Update plan with the value on the right.
   plan = structuredClone(plan)
   // Use question .trim() .toLowerCase() .replace to initialize q.
-  const q = question
+  const q = normalizeQuestionText(question)
     .trim()
     .toLowerCase()
     .replace(/[?!.]+$/, '')
@@ -180,26 +181,55 @@ export function localRefinement(previous: unknown, question: string): AcademicPl
 // Define the helper that will local lookup.
 export function localLookup(question: string): unknown | undefined {
   // Use question .toLowerCase() .replace(/[?!.,]/g, ' ') .replace(/\s+/g, ' ') .trim to initialize q.
-  const q = question
+  const q = normalizeQuestionText(question)
     .toLowerCase()
     .replace(/[?!.,]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
   // Handle straightforward semester comparisons locally so the model cannot drop a term.
   const term = '(?:(?:spring|summer|fall) (?:20)?\\d{2}|(?:sp|su|fa)\\d{2})'
+  const enrollmentReflection = q.match(new RegExp(
+    '^(?:give me |show me |write )?(?:a )?(?:written )?(?:reflection|summary) (?:on |of )?' +
+    '(?:student enrollment|student counts?|number of students) from ' + term +
+    ' (?:through|thru|to) ' + term + '(?: including (?:each|every) semester)?$'
+  ))
+  if (enrollmentReflection) {
+    return {
+      source: 'students',
+      view: 'summary',
+      groupBy: ['semester'],
+      metrics: [{ function: 'countDistinct', field: 'studentId', alias: 'students' }],
+    }
+  }
+  const breakdownFields: Record<string, { source: 'students' | 'projects'; field: string }> = {
+    course: { source: 'students', field: 'course' },
+    major: { source: 'students', field: 'major' },
+    gender: { source: 'students', field: 'gender' },
+    'class standing': { source: 'students', field: 'classYear' },
+    'class year': { source: 'students', field: 'classYear' },
+    'race and ethnicity': { source: 'students', field: 'raceEthnicity' },
+    status: { source: 'projects', field: 'projectStatus' },
+    'project status': { source: 'projects', field: 'projectStatus' },
+    'project type': { source: 'projects', field: 'projectType' },
+    partner: { source: 'projects', field: 'partner' },
+  }
+  const breakdown = Object.keys(breakdownFields).join('|')
   const compare = q.match(new RegExp(
-    '^compare (students|(?:the )?number of students|student counts?|student enrollment|enrollments?|projects|project counts?|(?:the )?number of projects)(?: by (course))? (?:between |from |in |for )?' +
-    term + ' (?:and|vs|versus|to|with) ' + term + '(?: by (course))?$'
+    '^compare (students|(?:the )?number of students|student counts?|student enrollment|enrollments?|projects|project counts?|(?:the )?number of projects)(?: by (' + breakdown + '))? (?:between |from |in |for )?' +
+    term + ' (?:and|vs|versus|to|with) ' + term + '(?: by (' + breakdown + '))?$'
   ))
   if (compare) {
-    const projects = compare[1]!.includes('project')
-    const course = !projects && Boolean(compare[2] || compare[3])
+    const source = compare[1]!.includes('project') ? 'projects' : 'students'
+    const category = compare[2] ?? compare[3]
+    const categoryField = category ? breakdownFields[category] : undefined
+    if (compare[2] && compare[3] && compare[2] !== compare[3]) return
+    if (categoryField && categoryField.source !== source) return
     return {
-      source: projects ? 'projects' : 'students',
+      source,
       view: 'chart',
-      chartType: course ? 'stackedBar' : 'bar',
-      groupBy: course ? ['semester', 'course'] : ['semester'],
-      metrics: [{ function: 'countDistinct', field: projects ? 'projectId' : 'studentId', alias: projects ? 'projects' : 'students' }],
+      chartType: categoryField ? 'stackedBar' : 'bar',
+      groupBy: categoryField ? ['semester', categoryField.field] : ['semester'],
+      metrics: [{ function: 'countDistinct', field: source === 'projects' ? 'projectId' : 'studentId', alias: source }],
     }
   }
   // Check whether /^(?:show (?:me )?(?:a )?)?stacked bar (?:chart|graph) of students by (?:semester and course|course  before running this branch.
@@ -237,15 +267,18 @@ export function localLookup(question: string): unknown | undefined {
   )
   // Check whether names.length === 1 before running this branch.
   if (names.length === 1) {
-    // Check whether /^(?:who|which|what)\b/.test(q) && /\bpartner\b/.test(q) && /\b(?:for|of)\b/.test(q) before running this branch.
-    if (/^(?:who|which|what)\b/.test(q) && /\bpartner\b/.test(q) && /\b(?:for|of)\b/.test(q))
-      // Pass { source: 'projects', view: 'list', select: ['project', 'projectNumber', 'partner', 'semester'], fil back to the caller.
+    if (/^(?:who|which|what)\b/.test(q) && /\bpartner\b/.test(q) && /\b(?:for|of)\b/.test(q)) {
+      const asksForTeamSize = /\b(?:how many students|number of students|team size)\b/.test(q)
+      const additionalRequest = q.match(/\band\s+(?:also\s+)?(?:who|which|what|when|where|why|how|show|include|list)\b.*/)
+      if (additionalRequest && !/^and\s+(?:also\s+)?(?:how many students|what (?:was|is) (?:the |its )?team size)\b/.test(additionalRequest[0])) return
+
       return {
         source: 'projects',
         view: 'list',
-        select: ['project', 'projectNumber', 'partner', 'semester'],
+        select: ['project', 'projectNumber', 'partner', 'semester', ...(asksForTeamSize ? ['teamSize'] : [])],
         filters: [{ field: 'project', operator: 'eq', value: names[0] }],
       }
+    }
     // Check whether /\b(?:who (?:is|was|are|were) working|who worked|team for|people (?:on|assigned to)|students (?:on|a before running this branch.
     if (
       /\b(?:who (?:is|was|are|were) working|who worked|team for|people (?:on|assigned to)|students (?:on|assigned to))\b/.test(
