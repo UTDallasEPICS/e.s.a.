@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { recoveryListProblem } from '#shared/recoveryList'
 import {
   courseValue,
   genderValue,
@@ -20,8 +21,10 @@ import type { Course, Project, ProjectStatusLabel, Student } from './data'
 // yet (race and ethnicity, status notes, project numbers, per-semester contacts and
 // mentors); those are kept on screen until the next reload and a notice says so.
 //
-// "Remove" hides a student or project in this browser and lists it under Settings →
-// Recovery, so nothing is lost by a mis-click. "Permanently delete" there removes it from
+// "Remove" hides a student or project for everyone on this page and lists it under Settings →
+// Recovery (saved on the server, see server/utils/recoveryList.ts), so nothing is lost by a
+// mis-click. It stays in the database, so Team Formation still sees it until it's permanently
+// deleted. "Permanently delete" there removes it from
 // the database (with its enrollments, choices and team places).
 
 // ── Notices ─────────────────────────────────────────────────────────────────
@@ -60,7 +63,7 @@ async function save(what: string, run: () => Promise<unknown>, notSaved: string[
 const recordId = (semesterCode: string) =>
   semesters.find((s) => s.id === semesterCode)?.recordId ?? semesterCode
 
-// ── Recovery (per browser) ──────────────────────────────────────────────────
+// ── Recovery (saved on the server, shared by everyone signed in) ──────────────────────────────────────────────────
 export type RecoveryItem =
   | {
       key: string
@@ -81,30 +84,99 @@ export type ProjectAssignmentRemoval = {
   removedAt: string
 }
 
-function load<T>(key: string, fallback: T): T {
-  if (import.meta.server) return fallback
+export const recoveryItems = ref<RecoveryItem[]>([])
+export const projectAssignmentRemovals = ref<ProjectAssignmentRemoval[]>([])
+/** Shown on the Database page when Recovery couldn't be loaded or saved. */
+export const recoveryError = ref('')
+
+// The save time of the list this browser last read or wrote, sent with every save so the server
+// can refuse a save made from an out-of-date copy (409) instead of losing someone's change.
+let recoverySavedAt: string | null = null
+// No saves until the list has been read, so an empty list can never overwrite a real one.
+let recoveryLoaded = false
+let saveChain: Promise<unknown> = Promise.resolve()
+
+// Before Recovery was saved on the server it lived in each browser under these keys.
+const LEGACY_KEYS = { items: 'esa-db:recovery-items', removals: 'esa-db:assignment-removals' }
+function readLegacy(key: string): Record<string, unknown>[] {
   try {
-    return (JSON.parse(localStorage.getItem('esa-db:' + key) ?? 'null') as T) ?? fallback
+    const value = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return Array.isArray(value) ? value : []
   } catch {
-    return fallback
-  }
-}
-function store(key: string, value: unknown) {
-  if (import.meta.server) return
-  try {
-    localStorage.setItem('esa-db:' + key, JSON.stringify(value))
-  } catch {
-    // Private windows can refuse storage; the list still works until reload.
+    return []
   }
 }
 
-export const recoveryItems = ref<RecoveryItem[]>(load<RecoveryItem[]>('recovery-items', []))
-export const projectAssignmentRemovals = ref<ProjectAssignmentRemoval[]>(
-  load<ProjectAssignmentRemoval[]>('assignment-removals', [])
-)
-function persistRecovery() {
-  store('recovery-items', recoveryItems.value)
-  store('assignment-removals', projectAssignmentRemovals.value)
+/** Reads the Recovery list from the server, and moves this browser's old list there once. */
+export async function loadRecovery() {
+  recoveryLoaded = false
+  // Wait for any save still in flight, so this read can't return the list from before it.
+  const read = saveChain.then(() =>
+    $fetch<{ items: unknown[]; removals: unknown[]; savedAt: string | null }>(
+      '/api/database/recovery'
+    )
+  )
+  saveChain = read.catch(() => undefined)
+  const saved = await read
+  recoverySavedAt = saved.savedAt
+  recoveryItems.value = saved.items as RecoveryItem[]
+  projectAssignmentRemovals.value = saved.removals as ProjectAssignmentRemoval[]
+  recoveryLoaded = true
+  recoveryError.value = ''
+
+  const oldItems = readLegacy(LEGACY_KEYS.items)
+  const oldRemovals = readLegacy(LEGACY_KEYS.removals)
+  if (!oldItems.length && !oldRemovals.length) return
+  if (recoveryListProblem({ items: oldItems, removals: oldRemovals })) return
+  // Merge rather than replace, so nobody's list is lost when two browsers both had one.
+  const itemKeys = new Set(recoveryItems.value.map((item) => item.key))
+  const removalIds = new Set(projectAssignmentRemovals.value.map((change) => change.id))
+  recoveryItems.value.push(...(oldItems.filter((i) => !itemKeys.has(i.key as string)) as RecoveryItem[]))
+  projectAssignmentRemovals.value.push(
+    ...(oldRemovals.filter((r) => !removalIds.has(r.id as string)) as ProjectAssignmentRemoval[])
+  )
+  if (await persistRecovery()) {
+    localStorage.removeItem(LEGACY_KEYS.items)
+    localStorage.removeItem(LEGACY_KEYS.removals)
+  }
+}
+
+/** Saves the whole Recovery list on the server. Saves run one at a time, in order. */
+function persistRecovery(): Promise<boolean> {
+  if (!recoveryLoaded) {
+    recoveryError.value =
+      "Recovery couldn't be loaded, so changes to it can't be saved. Reload the page."
+    return Promise.resolve(false)
+  }
+  const run = saveChain.then(async () => {
+    // Copy the list when this save runs, not when it was queued, so a change that an earlier
+    // failed save rolled back is never sent.
+    const list = JSON.parse(
+      JSON.stringify({ items: recoveryItems.value, removals: projectAssignmentRemovals.value })
+    )
+    try {
+      const result = await $fetch<{ savedAt: string }>('/api/database/recovery', {
+        method: 'PUT',
+        body: { list, baseSavedAt: recoverySavedAt },
+      })
+      recoverySavedAt = result.savedAt
+      recoveryError.value = ''
+      return true
+    } catch (error) {
+      const status = (error as { statusCode?: number })?.statusCode
+      if (status === 409) {
+        // Someone else changed Recovery since this page read it. Stop saving from this copy.
+        recoveryLoaded = false
+        recoveryError.value =
+          'Someone else changed Recovery at the same time, so your last change was not saved. Reload the page and try again.'
+      } else {
+        recoveryError.value = `Recovery could not be saved: ${problem(error)}`
+      }
+      return false
+    }
+  })
+  saveChain = run
+  return run
 }
 
 /** Takes hidden records out of the loaded lists. Called after every load. */
@@ -121,7 +193,7 @@ export function applyHidden() {
   }
 }
 
-export function removeStudent(studentId: string) {
+export async function removeStudent(studentId: string) {
   const record = students.find((s) => s.id === studentId)
   if (!record) return
   recoveryItems.value.unshift({
@@ -133,12 +205,18 @@ export function removeStudent(studentId: string) {
       .filter((team) => team.studentIds.includes(studentId))
       .map((team) => ({ projectId: team.projectId, semesterId: team.semesterId })),
   })
-  persistRecovery()
   applyHidden()
+  if (!(await persistRecovery())) {
+    recoveryItems.value = recoveryItems.value.filter((item) => item.record.id !== record.id)
+    await loadDatabase()
+    applyHidden()
+    notify(`Could not remove ${record.name}`, recoveryError.value, 'error')
+    return
+  }
   notify(`${record.name} moved to Recovery`, 'Restore or permanently delete it under Settings.')
 }
 
-export function removeProject(projectId: string) {
+export async function removeProject(projectId: string) {
   const record = projects.find((p) => p.id === projectId)
   if (!record) return
   recoveryItems.value.unshift({
@@ -147,8 +225,14 @@ export function removeProject(projectId: string) {
     deletedAt: new Date().toISOString(),
     record: { ...record, semesters: [...record.semesters] },
   })
-  persistRecovery()
   applyHidden()
+  if (!(await persistRecovery())) {
+    recoveryItems.value = recoveryItems.value.filter((item) => item.record.id !== record.id)
+    await loadDatabase()
+    applyHidden()
+    notify(`Could not remove ${record.name}`, recoveryError.value, 'error')
+    return
+  }
   notify(`${record.name} moved to Recovery`, 'Restore or permanently delete it under Settings.')
 }
 
@@ -156,7 +240,11 @@ export async function restoreItem(key: string) {
   const index = recoveryItems.value.findIndex((item) => item.key === key)
   if (index < 0) return
   const [item] = recoveryItems.value.splice(index, 1)
-  persistRecovery()
+  if (!(await persistRecovery())) {
+    if (item) recoveryItems.value.splice(index, 0, item)
+    notify(`Could not restore ${item?.record.name ?? 'it'}`, recoveryError.value, 'error')
+    return
+  }
   await loadDatabase()
   applyHidden()
   if (item) notify(`Restored ${item.record.name}`)
@@ -168,12 +256,23 @@ export async function permanentlyDeleteItem(key: string) {
   const url = item.type === 'student' ? `/api/students/${item.record.id}` : `/api/projects/${item.record.id}`
   try {
     await $fetch(url, { method: 'DELETE' })
-    recoveryItems.value = recoveryItems.value.filter((entry) => entry.key !== key)
-    persistRecovery()
-    notify(`Deleted ${item.record.name}`)
   } catch (error) {
-    notify(`Could not delete ${item.record.name}`, problem(error), 'error')
+    // Already gone (someone else deleted it): just take it off the list.
+    if ((error as { statusCode?: number })?.statusCode !== 404) {
+      notify(`Could not delete ${item.record.name}`, problem(error), 'error')
+      await loadDatabase()
+      applyHidden()
+      return
+    }
   }
+  recoveryItems.value = recoveryItems.value.filter((entry) => entry.key !== key)
+  if (await persistRecovery()) notify(`Deleted ${item.record.name}`)
+  else
+    notify(
+      `Deleted ${item.record.name}, but Recovery wasn't updated`,
+      `${recoveryError.value} It may still be listed; Delete Forever will clear it.`,
+      'warning'
+    )
   await loadDatabase()
   applyHidden()
 }
@@ -431,5 +530,6 @@ export async function removeProjectAssignments(
       removedAt,
     })
   })
-  persistRecovery()
+  if (!(await persistRecovery()))
+    notify('The removal note was not saved', recoveryError.value, 'warning')
 }

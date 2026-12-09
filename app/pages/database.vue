@@ -16,7 +16,7 @@
     projects,
     partners,
   } from '~/components/data'
-  import { applyHidden } from '~/components/contentStore'
+  import { applyHidden, loadRecovery, recoveryError } from '~/components/contentStore'
   import { errorMessage } from '~/utils/errors'
 
   import type {
@@ -256,7 +256,14 @@
   async function load() {
     loadError.value = ''
     try {
-      await loadDatabase()
+      await Promise.all([
+        loadDatabase(),
+        // Recovery failing to load shouldn't block the tabs; the page shows why instead.
+        loadRecovery().catch(() => {
+          recoveryError.value =
+            "The Recovery list couldn't be loaded, so removed records may show. Reload the page."
+        }),
+      ])
       applyHidden()
       // The first load picks the newest semester; later loads keep what was chosen.
       if (
@@ -427,6 +434,15 @@
     </header>
 
     <main class="main-content">
+      <UAlert
+        v-if="recoveryError"
+        class="mx-4 mt-4 sm:mx-6"
+        color="warning"
+        variant="subtle"
+        title="Recovery"
+        :description="recoveryError"
+        :actions="[{ label: 'Reload', onClick: () => reloadNuxtApp() }]"
+      />
       <Dashboard
         v-if="loaded && page !== 'dashboard' && page !== 'records'"
         :assistant-only="true"

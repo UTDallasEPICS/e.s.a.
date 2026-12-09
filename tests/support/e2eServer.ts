@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createDatabase, ROOT, TMP } from './testDatabase'
 
@@ -17,6 +18,7 @@ const env: NodeJS.ProcessEnv = {
   EMAIL_PASS: 'none',
   EMAIL_FROM: 'none@example.com',
   UPLOAD_STORAGE_PATH: join(TMP, 'uploads'),
+  ESA_RECOVERY_FILE: join(TMP, 'recovery.json'),
   DISCORD_BOT_TOKEN: '',
   TOKEN: '',
   GITHUB_TOKEN: '',
@@ -24,6 +26,8 @@ const env: NodeJS.ProcessEnv = {
   NUXT_OPENROUTER_API_KEY: '',
   PORT: new URL(process.env.E2E_URL!).port,
 }
+// Every run starts with an empty Recovery list.
+rmSync(env.ESA_RECOVERY_FILE!, { force: true })
 if (!process.env.ESA_SKIP_BUILD) {
   const result = spawnSync(join(ROOT, 'node_modules/.bin/nuxt'), ['build'], {
     cwd: ROOT,

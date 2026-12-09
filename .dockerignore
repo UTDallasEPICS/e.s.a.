@@ -18,3 +18,4 @@ app/components/fall2026.json
 *.db-journal
 *.db-wal
 *.db-shm
+local-data

@@ -40,3 +40,6 @@ tests/.tmp
 /app/components/fall2026.json
 *.db
 *.db-*
+
+# Saved Recovery list and other local records (real names)
+/local-data/

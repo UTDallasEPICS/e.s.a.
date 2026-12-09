@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { SEMESTER, studentId, studentNames, teamId } from '../support/fixture'
-import { expect, test } from './app'
+import { expect, signIn, test } from './app'
 
 const DAY = { semesterId: SEMESTER, meetingDay: 'WEDNESDAY' }
 const hasSolver = spawnSync('python3', ['-c', 'import ortools']).status === 0
@@ -212,4 +212,56 @@ test('light and dark can be switched and are remembered', async ({ page, board }
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/dark/)
+})
+
+test('Remove: hidden for every coordinator, kept in the database, and can be restored', async ({
+  page,
+  board,
+  db,
+  browser,
+}) => {
+  const ana = (p: typeof page) => p.locator('tbody tr').filter({ hasText: 'Ana Full' })
+  await page.goto('/database?section=students')
+  await ana(page).getByRole('button', { name: 'Remove', exact: true }).click()
+  await ana(page).getByRole('button', { name: 'Confirm' }).click()
+  await expect(ana(page)).toHaveCount(0)
+  await expect(page.getByText('Ana Full moved to Recovery', { exact: true })).toBeVisible()
+  expect(await db.student.count({ where: { id: studentId('Ana Full') } })).toBe(1)
+
+  // A second coordinator, in a separate browser with nothing stored, sees it removed too.
+  const other = await browser.newContext({ baseURL: process.env.E2E_URL })
+  const second = await other.newPage()
+  await signIn(second, db)
+  await second.goto('/database?section=students')
+  await expect(second.locator('tbody tr').filter({ hasText: 'Bo' }).first()).toBeVisible()
+  await expect(ana(second)).toHaveCount(0)
+
+  // They restore it; the first coordinator sees it back after a reload.
+  await second.goto('/database?section=settings')
+  const item = second.locator('.recovery-row').filter({ hasText: 'Ana Full' })
+  await item.getByRole('button', { name: 'Restore' }).click()
+  await item.getByRole('button', { name: 'Confirm' }).click()
+  await expect(second.locator('.recovery-row').filter({ hasText: 'Ana Full' })).toHaveCount(0)
+  await other.close()
+  await page.reload()
+  await expect(ana(page)).toHaveCount(1)
+})
+
+test('Recovery list: signed-out, malformed and out-of-date saves are refused', async ({
+  page,
+  board,
+  playwright,
+}) => {
+  const signedOut = await playwright.request.newContext({ baseURL: process.env.E2E_URL })
+  expect((await signedOut.get('/api/database/recovery')).status()).toBe(401)
+  await signedOut.dispose()
+
+  const put = (data: unknown) => page.request.put('/api/database/recovery', { data })
+  const empty = { items: [], removals: [] }
+  expect((await put({ list: { items: [null], removals: [] } })).status()).toBe(400)
+  expect((await put({ list: { items: [{ key: 'x', type: 'team', record: { id: 'x' } }], removals: [] } })).status()).toBe(400)
+  const { savedAt } = await (await page.request.get('/api/database/recovery')).json()
+  expect((await put({ list: empty, baseSavedAt: savedAt })).status()).toBe(200)
+  // Saving again from the same (now old) copy must not overwrite the newer save.
+  expect((await put({ list: empty, baseSavedAt: savedAt })).status()).toBe(409)
 })
