@@ -24,7 +24,7 @@ export default defineNuxtConfig({
       const dashboard = pages.find((page) => page.name === 'dashboard')
       if (!dashboard?.file) return
 
-      for (const section of ['students', 'projects', 'partners', 'insights', 'intake', 'settings', 'student', 'project', 'insight', 'database-redesign']) {
+      for (const section of ['student-information', 'project-details', 'partners', 'demographics-insights', 'intake', 'settings', 'database-redesign']) {
         pages.push({ name: section, path: '/' + section, file: dashboard.file })
       }
     },

@@ -14,9 +14,14 @@
 import { authClient } from '../utils/auth-client'
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  // Check whether import.meta.dev && to.path === '/database-redesign' before running this branch.
-  if (import.meta.dev && to.path === '/database-redesign') {
-    return
+  const localPreview = import.meta.dev && ['127.0.0.1', 'localhost'].includes(useRequestURL().hostname)
+  if (localPreview) {
+    if (to.path === '/' || to.path === '/auth') return navigateTo('/dashboard', { replace: true })
+    const workspacePaths = [
+      '/dashboard', '/student-information', '/project-details',
+      '/demographics-insights', '/settings', '/partners', '/intake', '/database-redesign',
+    ]
+    if (workspacePaths.includes(to.path.replace(/\/$/, ''))) return
   }
   // Define { data: session } for the steps below.
   const { data: session } = await authClient.useSession(useFetch)

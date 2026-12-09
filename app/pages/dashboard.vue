@@ -31,23 +31,31 @@
 
   import '~/components/database-redesign/figma-redesign.css'
 
+  type Page = 'dashboard' | 'students' | 'projects' | 'partners' | 'insights' | 'intake' | 'settings'
+  // Store page as state so Vue reacts when it changes.
+  const pagePaths: Record<Page, string> = {
+    dashboard: '/dashboard',
+    students: '/student-information',
+    projects: '/project-details',
+    insights: '/demographics-insights',
+    settings: '/settings',
+    partners: '/partners',
+    intake: '/intake',
+  }
   definePageMeta({
     key: 'esa-workspace',
     middleware: (to) => {
-      const redirects: Record<string, string> = {
-        '/database-redesign': to.query.student ? '/students' : to.query.project ? '/projects' : to.query.partner ? '/partners' : '/dashboard',
-        '/student': '/students',
-        '/project': '/projects',
-        '/insight': '/insights',
-      }
-      const path = redirects[to.path.replace(/\/$/, '')]
-      if (path) return navigateTo({ path, query: to.query, hash: to.hash }, { replace: true })
+      if (to.path !== '/database-redesign') return
+      const path = to.query.student ? '/student-information'
+        : to.query.project ? '/project-details'
+        : to.query.partner ? '/partners' : '/dashboard'
+      return navigateTo({ path, query: to.query, hash: to.hash }, { replace: true })
     },
   })
-
-  type Page = 'dashboard' | 'students' | 'projects' | 'partners' | 'insights' | 'intake' | 'settings'
   const route = useRoute()
-  const page = computed(() => (route.path.replace(/^\/|\/$/g, '') || 'dashboard') as Page)
+  const page = computed(() =>
+    (Object.keys(pagePaths) as Page[]).find((name) => pagePaths[name] === route.path.replace(/\/$/, '')) ?? 'dashboard'
+  )
   // Store theme as state so Vue reacts when it changes.
   const theme = ref<'light' | 'dark'>('light')
 
@@ -249,19 +257,19 @@
   }
 
   function goToPage(nextPage: string) {
-    return navigateTo('/' + nextPage)
+    return navigateTo(pagePaths[nextPage as Page])
   }
 
   function openProject(projectId: string, semesterId?: string) {
-    return navigateTo({ path: '/projects', query: { project: projectId, semester: semesterId } })
+    return navigateTo({ path: '/project-details', query: { project: projectId, semester: semesterId } })
   }
 
   function openStudent(studentId: string, semesterId?: string) {
-    return navigateTo({ path: '/students', query: { student: studentId, semester: semesterId } })
+    return navigateTo({ path: '/student-information', query: { student: studentId, semester: semesterId } })
   }
 
   function openInsight(insightId: string) {
-    return navigateTo({ path: '/insights', query: { insight: insightId } })
+    return navigateTo({ path: '/demographics-insights', query: { insight: insightId } })
   }
 
   // Define NAV for the steps below.
@@ -370,13 +378,13 @@
 <template>
   <div class="esa-redesign"
     :class="{ 'custom-title-size': typography.titleSize, 'custom-heading-size': typography.headingSize, 'custom-body-size': typography.bodySize }"
-    style="display: flex; min-height: 100vh"
+    style="display: flex; flex-direction: column; min-height: 100vh"
     :style="{ '--esa-title-font': fontValue(typography.title), '--esa-heading-font': fontValue(typography.heading), '--esa-body-font': fontValue(typography.body),
       '--esa-title-size': typography.titleSize ? typography.titleSize + 'px' : undefined,
       '--esa-heading-size': typography.headingSize ? typography.headingSize + 'px' : undefined,
       '--esa-body-size': typography.bodySize ? typography.bodySize + 'px' : undefined }">
-    <nav class="sidebar">
-      <div style="padding: 22px 18px 16px">
+    <nav class="workspace-topbar" aria-label="ESA workspace">
+      <div class="workspace-brand">
         <div
           class="font-display brand-text"
           style="font-size: 15px; font-weight: 700; color: #fff; letter-spacing: -0.01em"
@@ -396,38 +404,19 @@
           Program Tracker
         </div>
       </div>
-      <div style="flex: 1; min-width: 0">
-        <a
+      <div class="workspace-links">
+        <button type="button"
           v-for="item in NAV"
           :key="item.id"
-          :href="'/' + item.id"
           class="nav-item"
           :class="{ active: page === item.id }"
-          :aria-current="page === item.id ? 'page' : undefined"
+          @click="goToPage(item.id)"
         >
-          <span class="nav-marker" aria-hidden="true">{{ item.marker }}</span>
+          <span class="nav-marker">{{ item.marker }}</span>
           <span class="nav-label">{{ item.label }}</span>
-        </a>
-      </div>
-      <div style="padding: 16px 18px; border-top: 1px solid rgba(255, 255, 255, 0.08)">
-        <button
-          class="theme-toggle"
-          :aria-label="`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`"
-          @click="theme = theme === 'light' ? 'dark' : 'light'"
-        >
-          <span class="theme-toggle-track" :class="{ dark: theme === 'dark' }">
-            <span class="theme-toggle-thumb" />
-          </span>
-          <span class="nav-label">{{ theme === 'light' ? 'Light Mode' : 'Dark Mode' }}</span>
         </button>
-        <div class="nav-label" style="font-size: 11px; color: color-mix(in srgb, var(--navigation-text) 76%, var(--navigation-background))">
-          Andrea's Dashboard
-        </div>
-        <div class="nav-label" style="font-size: 10.5px; color: color-mix(in srgb, var(--navigation-text) 70%, var(--navigation-background))">
-          Program Coordination Workspace
-        </div>
       </div>
-    </nav>
+      </nav>
 
     <main class="main-content" style="flex: 1; min-width: 0">
       <Dashboard v-if="page !== 'dashboard'" :assistant-only="true" :pinned-items="pinnedItems"
@@ -485,5 +474,70 @@
         @reset="resetCurrentPalette"
       />
     </main>
+    <footer class="workspace-controls">
+        <button
+          class="theme-toggle"
+          :aria-label="`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`"
+          @click="theme = theme === 'light' ? 'dark' : 'light'"
+        >
+          <span class="theme-toggle-track" :class="{ dark: theme === 'dark' }">
+            <span class="theme-toggle-thumb" />
+          </span>
+          <span class="nav-label">{{ theme === 'light' ? 'Light Mode' : 'Dark Mode' }}</span>
+        </button>
+        <div class="nav-label" style="font-size: 11px; color: color-mix(in srgb, var(--navigation-text) 76%, var(--navigation-background))">
+          Andrea's Dashboard
+        </div>
+        <div class="nav-label" style="font-size: 10.5px; color: color-mix(in srgb, var(--navigation-text) 70%, var(--navigation-background))">
+          Program Coordination Workspace
+        </div>
+      </footer>
   </div>
 </template>
+
+<style scoped>
+.workspace-topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 8px clamp(16px, 3vw, 36px);
+  background: var(--navigation-background);
+  color: var(--navigation-text);
+}
+
+.workspace-links {
+  display: flex;
+  flex: 1 1 420px;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workspace-links .nav-item {
+  border: 0;
+  border-bottom: 3px solid transparent;
+}
+
+.workspace-links .nav-item.active {
+  border-bottom-color: var(--navigation-active);
+}
+
+.workspace-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px clamp(16px, 3vw, 36px);
+  background: var(--navigation-background);
+  color: var(--navigation-text);
+}
+
+.esa-redesign > .main-content {
+  width: 100%;
+  max-width: 1500px;
+  margin-inline: auto;
+  margin-left: auto;
+  min-height: 0;
+}
+</style>
