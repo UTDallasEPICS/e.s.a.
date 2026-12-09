@@ -26,6 +26,8 @@ StudentDict = TypedDict('StudentDict', {
     'prior3200Semesters': int,
     'skills': str,
     'skillScores': dict,
+    'hasBid': bool,
+    'choiceRanks': dict[str, int],
 }, total=False)
 
 ProjectDict = TypedDict('ProjectDict', {
@@ -35,7 +37,7 @@ ProjectDict = TypedDict('ProjectDict', {
     'day': Optional[str],
     'locked_count': int,
     'locked_upperclass_count': int,
-    'skills': str,
+    'description': str,
 }, total=False)
 
 ConfigDict = TypedDict('ConfigDict', {
@@ -44,14 +46,19 @@ ConfigDict = TypedDict('ConfigDict', {
     'prioritize_returning_students': bool,
     'prioritize_3200_first_choice': bool,
     'balance_gender': bool,
+    'require_ranked_teams': bool,
     'max_upperclass_per_project': int,
     'min_upperclass_per_project': int,
 }, total=False)
 
 
-# Real scores (choice rank, returning bonus, gender, major fit) are multiples of 2.5; scaling
-# by 10 makes them integers, which CP-SAT needs.
-SCORE_SCALE = 10
+# Keep raw point scales descending too: the smallest primary score increment is
+# 2.5 * 100,000 = 250,000; experience is at most 19 * 6 * 1,000 = 114,000;
+# skill fit is at most 99 * 6 = 594. Separate solve stages below enforce priority
+# across the entire cohort, regardless of how many students contribute points.
+SCORE_SCALE = 100_000
+EXPERIENCE_SCALE = 1_000
+SKILL_PRECISION = 99
 
 
 def experience_points(student: StudentDict, pref_index: int) -> int:
@@ -63,14 +70,14 @@ def experience_points(student: StudentDict, pref_index: int) -> int:
     if pref_index >= 6:
         return 0
     experience = (10 if student.get('prior3200Semesters', 0) > 0 else 0) + min(student.get('priorSemesters', 0), 9)
-    return experience * (6 - pref_index)
+    return experience * (6 - pref_index) * EXPERIENCE_SCALE
 
 
 def fit_points(skill_fit: float, pref_index: int) -> int:
     """Last tie-break: skill fit (0..1) between the student and the project, weighted like experience."""
     if pref_index >= 6:
         return 0
-    return round(max(0.0, min(1.0, skill_fit)) * 99) * (6 - pref_index)
+    return round(max(0.0, min(1.0, skill_fit)) * SKILL_PRECISION) * (6 - pref_index)
 
 
 def solve_in_order(model: cp_model.CpModel, x: dict, objectives: list, time_limit: float):
@@ -155,6 +162,26 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
     for s_id in student_ids:
         model.Add(sum(x[s_id][p_name] for p_name in project_names) == 1)
 
+    # Every bidder on a team they ranked, as the first thing the solver aims for. It is the
+    # solver's first goal rather than a hard rule: when the bids make it impossible (some
+    # cohorts can't all fit), a hard rule fails the whole run, so instead the fewest possible
+    # bidders end up on a team they didn't rank, and the rest of the run goes on as usual.
+    ranked_only = config.get('require_ranked_teams', False)
+    top_three_terms = []
+    unranked_terms = []
+    if ranked_only:
+        for s_id, student in students.items():
+            choices = student.get('choices', [])
+            if not student.get('hasBid', bool(choices)):
+                continue
+            ranks = student.get('choiceRanks', {name: i for i, name in enumerate(choices, 1)})
+            for p_name, assigned in x[s_id].items():
+                rank = ranks.get(p_name)
+                if rank is None:
+                    unranked_terms.append(assigned)
+                elif rank <= 3:
+                    top_three_terms.append(assigned)
+
     # CONSTRAINT 2: Every project's team size must fall within [min_team_size, max_team_size],
     # counting students already locked into that project ahead of this solve (e.g. 3200
     # students staff placed manually) even though they're not part of the solver's
@@ -223,7 +250,7 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
         for p_name in project_names:
             # Base score from preference ranking
             if p_name in student['choices']:
-                pref_index = student['choices'].index(p_name)
+                pref_index = student.get('choiceRanks', {}).get(p_name, student['choices'].index(p_name) + 1) - 1
 
                 # Score decreases with preference rank
                 if pref_index == 0:  # First choice
@@ -321,8 +348,13 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
             if bonus > 0:
                 objective_terms.append(bonus * SCORE_SCALE * x[s_id][p_name])
 
-    # Maximize total satisfaction, then break ties by experience, then by skill fit
-    solved = solve_in_order(model, x, [sum(objective_terms), sum(experience_terms), sum(fit_terms)], 30.0)
+    # Keep top-three coverage ahead of weighted preferences, experience, and skill fit.
+    objectives = [sum(objective_terms), sum(experience_terms), sum(fit_terms)]
+    if top_three_terms:
+        objectives.insert(0, sum(top_three_terms))
+    if unranked_terms:
+        objectives.insert(0, -sum(unranked_terms))
+    solved = solve_in_order(model, x, objectives, 30.0)
 
     if solved is not None:
         status, values, score, solve_time = solved
@@ -385,6 +417,12 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
                     f'requirement: {total_upperclass} 3200 student(s) across {total_teams} team(s), but '
                     f'{upperclass_needed} are needed to give every team one. Lower the minimum, reduce the '
                     'number of active teams, or lock a few teams manually and generate the rest separately.'
+                )
+            elif ranked_only:
+                error = (
+                    'Team Builder could not assign every bidder to a ranked team under the current '
+                    'team-size, 3200 coverage, and lock settings. Review bids, team limits, and locked '
+                    'placements, then try again.'
                 )
             else:
                 error = (

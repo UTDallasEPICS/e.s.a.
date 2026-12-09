@@ -1,5 +1,5 @@
 """
-Skill fit between a student's free-text skills and a project's required skills.
+Skill fit between a student's free-text skills and a project's description.
 
 Used only as the LAST level of the tie-break in team_generator.py: it never outranks a
 real choice score, 3200 experience, or semester count. Pure standard library (no ortools)
@@ -36,7 +36,7 @@ def tfidf_scores(student_skills, project_skills):
     """
     student_skills / project_skills: {id: skills string}. Returns {(student_id, project_id): cosine}.
     IDF is fitted jointly over every student and project document (smoothed, L2-normalised).
-    Pairs where either side has no skills score 0.
+    Pairs where either input is empty score 0.
     """
     docs = {('s', k): Counter(tokenize(v)) for k, v in student_skills.items()}
     docs.update({('p', k): Counter(tokenize(v)) for k, v in project_skills.items()})
@@ -62,11 +62,11 @@ def tfidf_scores(student_skills, project_skills):
 def skill_fit_table(students, projects):
     """
     students: dicts with id, optional skills, optional skillScores.
-    projects: dicts with name, optional skills.
+    projects: dicts with name, optional description.
     Returns {student_id: {project_name: fit 0..1}}.
     """
     local = tfidf_scores({s['id']: s.get('skills', '') or '' for s in students},
-                         {p['name']: p.get('skills', '') or '' for p in projects})
+                         {p['name']: p.get('description', '') or '' for p in projects})
     table = {}
     for s in students:
         provided = s.get('skillScores') or {}

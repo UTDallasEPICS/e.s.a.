@@ -209,6 +209,8 @@
     downloadCsv(`${dayLabel} Teams - ${selectedSemesterLabel.value}${draft}.csv`, rows)
   }
 
+  const missingDescriptionProjectCount = computed(() => projectsForSemester.value.filter(p => !p.description?.trim()).length)
+
   // ── Bid file upload ──────────────────────────────────────────────────────────
 
   // Each day's bid file is uploaded in its own BidDayUpload card (Bid Files step), so
@@ -724,65 +726,72 @@
   // yourself if there genuinely aren't enough 3200 students to go around this semester.
   const minUpperclassPerProject = ref(1)
 
-  // Optional Gemini skill tie-break. Off unless the server has a GEMINI_API_KEY and staff switch it
-  // on under ⚙ → Skill tie-break. With it off (the default) skill fit is the local, fixed-rule TF-IDF.
-  const geminiAvailable = ref(false)
-  const geminiModelName = ref('')
-  const useGemini = ref(false)
-  // What the last Regenerate / 3200 suggestion actually did with Gemini, so a silent fall-back to the
+  // JEV description matching defaults on when configured on the server. Staff can
+  // switch it off under ⚙ → Skill tie-break to use local TF-IDF only.
+  const liveScoringDisabled = ref(false)
+  const jevAvailable = ref(false)
+  const jevModelName = ref('')
+  const useJev = ref(false)
+  // What the last Regenerate / 3200 suggestion actually did with JEV, so a silent fall-back to the
   // built-in score is never a surprise.
   interface SkillTieBreakInfo {
-    provider: 'tfidf' | 'gemini'
+    provider: 'tfidf' | 'jev' | 'gemini'
     model: string | null
     contestedProjects: number
     projectsScored: number
     studentsScored: number
     projectsFellBack: string[]
     error: string | null
+    requestedProvider: 'tfidf' | 'jev' | 'gemini'
+    missingDescriptionProjects: string[]
   }
   const lastSkillTieBreak = ref<SkillTieBreakInfo | null>(null)
-  const geminiTest = reactive<{ running: boolean; ok: boolean | null; message: string }>({
+  const jevTest = reactive<{ running: boolean; ok: boolean | null; message: string }>({
     running: false,
     ok: null,
     message: '',
   })
-  async function testGemini() {
-    geminiTest.running = true
-    geminiTest.ok = null
-    geminiTest.message = ''
+  async function testJev() {
+    jevTest.running = true
+    jevTest.ok = null
+    jevTest.message = ''
     try {
       const r = await $fetch<{ ok: boolean; model: string; message: string; ms?: number }>(
-        '/api/team-formation/gemini-test',
+        '/api/team-formation/jev-test',
         { method: 'POST' }
       )
-      geminiTest.ok = r.ok
-      geminiTest.message = r.ok ? `${r.message} (${r.model}, ${r.ms} ms)` : `${r.message} (model: ${r.model})`
+      jevTest.ok = r.ok
+      jevTest.message = r.ok ? `${r.message} (${r.model}, ${r.ms} ms)` : `${r.message} (model: ${r.model})`
     } catch (e: any) {
-      geminiTest.ok = false
-      geminiTest.message = e?.data?.message ?? e?.message ?? 'Could not reach the server.'
+      jevTest.ok = false
+      jevTest.message = e?.data?.message ?? e?.message ?? 'Could not reach the server.'
     } finally {
-      geminiTest.running = false
+      jevTest.running = false
     }
   }
   const skillTieBreakSummary = computed(() => {
     const i = lastSkillTieBreak.value
-    if (!i || i.provider !== 'gemini' && !i.error) return null
-    if (i.contestedProjects === 0) return 'Gemini was on, but no project had more students than seats, so nothing needed scoring.'
-    if (i.projectsScored === 0) return `Gemini was on but could not score anyone, so the built-in skill score was used.${i.error ? ` ${i.error}` : ''}`
-    const base = `Gemini scored ${i.studentsScored} students across ${i.projectsScored} contested project${i.projectsScored === 1 ? '' : 's'}.`
+    if (!i) return null
+    const missing = i.missingDescriptionProjects?.length
+      ? ` ${i.missingDescriptionProjects.length} project(s) have no description and cannot use skill matching. Fill them in under Database → Projects.` : ''
+    if (i.requestedProvider === 'tfidf') return missing.trim() || null
+    if (i.contestedProjects === 0) return `No project had more students than seats, so JEV was not needed.${missing}`
+    if (i.projectsScored === 0) return `JEV was on but could not score anyone, so TF-IDF was used where inputs were available.${i.error ? ` ${i.error}` : ''}${missing}`
+    const base = `JEV scored ${i.studentsScored} students across ${i.projectsScored} contested project${i.projectsScored === 1 ? '' : 's'}.${missing}`
     return i.projectsFellBack.length
       ? `${base} ${i.projectsFellBack.length} used the built-in score instead (${i.projectsFellBack.join(', ')}).${i.error ? ` ${i.error}` : ''}`
       : base
   })
-  const skillProvider = computed(() => (useGemini.value && geminiAvailable.value ? 'gemini' : 'tfidf'))
+  const skillProvider = computed(() => (useJev.value && jevAvailable.value ? 'jev' : 'tfidf'))
   onMounted(async () => {
     try {
-      const info = await $fetch<{ geminiAvailable: boolean; defaultProvider: string; model?: string }>(
+      const info = await $fetch<{ jevAvailable: boolean; defaultProvider: string; jevModel?: string; liveScoringDisabled?: boolean }>(
         '/api/team-formation/skill-provider'
       )
-      geminiAvailable.value = info.geminiAvailable
-      geminiModelName.value = info.model ?? ''
-      useGemini.value = info.geminiAvailable && info.defaultProvider === 'gemini'
+      liveScoringDisabled.value = !!info.liveScoringDisabled
+      jevAvailable.value = info.jevAvailable
+      jevModelName.value = info.jevModel ?? ''
+      useJev.value = info.jevAvailable && info.defaultProvider === 'jev'
     } catch {
       // Leave it off if the server can't say.
     }
@@ -2515,6 +2524,7 @@
           @imported="refreshAfterBidImport"
         />
       </div>
+      <UAlert v-if="missingDescriptionProjectCount" color="warning" variant="subtle" title="Add project briefs for skill matching" :description="`${missingDescriptionProjectCount} projects need descriptions. Choose project PDFs with each bid CSV, or use Import project PDFs on an uploaded day above. Review and save the briefs before generating teams.`" />
     </section>
 
     <div v-if="activeSection === 3" class="flex flex-wrap items-center gap-2">
@@ -2908,45 +2918,47 @@
 
               <section class="space-y-2">
                 <h3 class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
-                  Skill tie-break
+                  Placement and skill tie-break
                   <InfoTip
-                    text="When students want the same project, ties go to 3200 experience, then semesters, then how well their skills match the project's. It never moves anyone off their picks."
+                    text="Generation requires a ranked team for every bidder and maximizes top-three placements. Weighted preferences and experience follow. Skill fit is the final tie-break. Students without bids can fill open seats."
                   />
                 </h3>
                 <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 text-sm dark:divide-gray-800 dark:border-gray-800">
                   <div class="flex items-center justify-between gap-4 px-4 py-3">
                     <span class="flex items-center gap-1.5 font-medium">
-                      Score skills with Gemini
+                      Score skills with JEV
                       <InfoTip
-                        :text="geminiAvailable
-                          ? 'Asks Gemini to rate skill fit, only for students competing for a full project. If it fails, the built-in score is used.'
-                          : 'Off. The server has no GEMINI_API_KEY, so the built-in score is used.'"
+                        :text="jevAvailable
+                          ? 'Matches student skills against the staff-entered project description. If JEV fails, every competitor for that project uses TF-IDF.'
+                          : liveScoringDisabled
+                            ? 'Live model calls are disabled for this local preview. Skill matching uses TF-IDF.'
+                            : 'Off. The server has no OPENROUTER_API_KEY, so the built-in score is used.'"
                       />
                     </span>
                     <USwitch
-                      v-model="useGemini"
-                      :disabled="!geminiAvailable"
-                      aria-label="Score skills with Gemini"
+                      v-model="useJev"
+                      :disabled="!jevAvailable"
+                      aria-label="Score skills with JEV"
                     />
                   </div>
                   <div class="flex flex-wrap items-center gap-3 px-4 py-3">
                     <UButton
-                      label="Test Gemini"
+                      label="Test JEV"
                       icon="i-heroicons-bolt"
                       color="neutral"
                       variant="soft"
                       size="sm"
-                      :loading="geminiTest.running"
-                      :disabled="!geminiAvailable"
-                      @click="testGemini"
+                      :loading="jevTest.running"
+                      :disabled="!jevAvailable"
+                      @click="testJev"
                     />
-                    <span v-if="geminiTest.ok !== null" class="text-xs" :class="geminiTest.ok ? 'text-success' : 'text-error'">
-                      {{ geminiTest.message }}
+                    <span v-if="jevTest.ok !== null" class="text-xs" :class="jevTest.ok ? 'text-success' : 'text-error'">
+                      {{ jevTest.message }}
                     </span>
-                    <span v-else-if="geminiAvailable" class="text-xs text-gray-500">
-                      Model: {{ geminiModelName }}. Checks that your key works.
+                    <span v-else-if="jevAvailable" class="text-xs text-gray-500">
+                      Model: {{ jevModelName }}. Checks your key using a small sample request.
                     </span>
-                    <span v-else class="text-xs text-gray-500">Add GEMINI_API_KEY to .env and restart to enable.</span>
+                    <span v-else class="text-xs text-gray-500">{{ liveScoringDisabled ? 'Local preview: live model calls are disabled.' : 'Add OPENROUTER_API_KEY to .env and restart to enable.' }}</span>
                   </div>
                 </div>
               </section>

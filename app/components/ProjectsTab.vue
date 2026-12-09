@@ -94,7 +94,6 @@
       enumColumn<ProjectRow>('type', 'Type', PROJECT_TYPE_OPTIONS),
       enumColumn<ProjectRow>('status', 'Status', PROJECT_STATUS_OPTIONS),
       textColumn<ProjectRow>('repoURL', 'GitHub Link', { sortable: false }),
-      textColumn<ProjectRow>('skills', 'Skills (tie-break)', { sortable: false }),
       textColumn<ProjectRow>('partnerId', 'Partner', {
         format: (_value, row) => row.Partner?.name ?? '',
         editable: {

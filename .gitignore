@@ -43,3 +43,6 @@ tests/.tmp
 
 # Saved Recovery list and other local records (real names)
 /local-data/
+
+.venv-project-pdf/
+server/services/project-pdf/__pycache__/

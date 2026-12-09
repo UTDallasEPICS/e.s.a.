@@ -24,7 +24,9 @@ export type Student = {
   name: string;
   major: "CS" | "SE" | "EE" | "ME" | "BME" | "DS" | "CE" | "Systems" | "Other";
   seniority: "Freshman" | "Sophomore" | "Junior" | "Senior";
-  choices: string[];
+  choices: string[]
+  hasBid?: boolean
+  choiceRanks?: Record<string, number>;
   choicesString: string;
   class: "2200" | "3200";
   previousProject?: string;
@@ -34,7 +36,7 @@ export type Student = {
   // break ties between students who want the same project.
   priorSemesters?: number;
   prior3200Semesters?: number;
-  // Free-text skills from the bid form. Used with Project.skills for the last-level tie-break.
+  // Free-text skills from the bid form. Used with Project.description for the last-level tie-break.
   skills?: string;
   // Optional precomputed skill fit (0..1) per project name, e.g. from the LLM scorer. When
   // absent the solver computes a local TF-IDF cosine from `skills` itself.
@@ -52,8 +54,8 @@ export type Project = {
   // Of those locked students, how many are 3200-level — counted separately against
   // max_upperclass_per_project (which only caps 3200s, not the team as a whole).
   lockedUpperclassCount?: number;
-  // Skills the project needs (comma separated). Empty = no skill signal for tie-breaks.
-  skills?: string;
+  // Staff-entered description. Empty = no skill signal for tie-breaks.
+  description?: string;
 };
 
 // Defines a mapping from project names to lists of students (team assignments).
@@ -65,6 +67,7 @@ export interface CPSATRunResult {
 }
 
 export interface CPSATConfig {
+  require_ranked_teams?: boolean
   min_team_size?: number;
   max_team_size?: number;
   prioritize_returning_students?: boolean;
@@ -204,6 +207,8 @@ export async function generateTeamsORTools(
       major: s.major,
       seniority: s.seniority,
       choices: s.choices,
+      hasBid: s.hasBid,
+      choiceRanks: s.choiceRanks,
       class: s.class,
       previousProject: s.previousProject,
       gender: s.gender,
@@ -218,16 +223,17 @@ export async function generateTeamsORTools(
       name: p.name,
       type: p.type,
       day: p.day,
-      skills: p.skills ?? '',
+      description: p.description ?? '',
       locked_count: p.lockedCount ?? 0,
       locked_upperclass_count: p.lockedUpperclassCount ?? 0,
     })),
-    config: config || {
+    config: {
       min_team_size: 4,
       max_team_size: 6,
       prioritize_returning_students: true,
       prioritize_3200_first_choice: true,
       balance_gender: true,
+      ...config,
     },
   };
 
@@ -275,7 +281,7 @@ export async function suggestUpperclassPlacements(
     })),
     projects: projects.map(p => ({
       name: p.name,
-      skills: p.skills ?? '',
+      description: p.description ?? '',
       locked_count: p.lockedCount ?? 0,
       locked_upperclass_count: p.lockedUpperclassCount ?? 0,
     })),

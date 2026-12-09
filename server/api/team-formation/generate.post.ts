@@ -53,7 +53,7 @@ export default defineEventHandler(async (event) => {
     semesterId: string;
     day: MeetingDay;
     config?: CPSATConfig
-    // 'tfidf' (default, local) or 'gemini' (optional LLM, needs GEMINI_API_KEY). Tie-break only.
+    // Description fit: 'jev' (OPENROUTER_API_KEY), 'tfidf', or optional 'gemini'. Tie-break only.
     skillProvider?: string
   }>(event)
 
@@ -140,6 +140,22 @@ export default defineEventHandler(async (event) => {
       })
   )
 
+  const hasBid = (student: StudentWithChoices) =>
+    !student.Enrollments[0]?.noBid && student.Choices.length > 0
+  const lockedTeamById = new Map(teamsForRun.map((team) => [team.id, team.projectId]))
+  const studentById = new Map(students.map((student) => [student.id, student]))
+  const unrankedLocks = lockedMemberships.filter((member) => {
+    const student = studentById.get(member.studentId)
+    return student && hasBid(student) &&
+      !student.Choices.some((choice) => choice.projectId === lockedTeamById.get(member.teamId))
+  })
+  if (unrankedLocks.length) {
+    throw createError({
+      statusCode: 400,
+      message: `Unlock or move ${unrankedLocks.length} bidder(s) locked on unranked teams before generating.`,
+    })
+  }
+
   const remapClass =
       (cls: Class) => cls == "EPCS_3200" ? "3200" : "2200";
   const remapDay =
@@ -198,6 +214,11 @@ export default defineEventHandler(async (event) => {
       major: (s.Enrollments[0]!.major as CPSATStudent['major']) ?? 'Other',
       seniority: mapYear(s.Enrollments[0]!.year),
       choices,
+      hasBid: hasBid(s),
+      choiceRanks: Object.fromEntries(s.Choices.flatMap((choice) => {
+        const name = projectIdToName.get(choice.projectId)
+        return name ? [[name, choice.rank]] : []
+      })),
       choicesString: choices.join(','),
       class: cls,
       day: remapDay(s.Enrollments[0]!.meetingDay),
@@ -216,7 +237,7 @@ export default defineEventHandler(async (event) => {
       name: p.name,
       type: mapProjectType(p.type),
       day: remapDay(projectIdToDay.get(p.id)!),
-      skills: p.skills ?? '',
+      description: p.description ?? '',
       lockedCount: lockedCountByTeamId.get(teamId) ?? 0,
       lockedUpperclassCount: lockedUpperclassCountByTeamId.get(teamId) ?? 0,
     }
@@ -227,8 +248,12 @@ export default defineEventHandler(async (event) => {
   // solver scores skill fit locally. Falls back to TF-IDF on any failure.
   const {scores: skillScores, stats: skillTieBreak} = await computeSkillScoresDetailed(
       resolveProvider(skillProvider),
-      cpsatStudents.map((s) => ({id: s.id, skills: s.skills ?? '', choices: s.choices})),
-      cpsatProjects.map((p) => ({name: p.name, skills: p.skills ?? ''})),
+      cpsatStudents.map((s) => ({
+        id: s.id,
+        skills: s.skills ?? '',
+        choices: s.choices.filter((name) => (s.choiceRanks?.[name] ?? 0) <= 3),
+      })),
+      cpsatProjects.map((p) => ({name: p.name, description: p.description ?? ''})),
       config?.max_team_size ?? 6
   )
   for (const s of cpsatStudents) if (skillScores[s.id]) s.skillScores = skillScores[s.id]
@@ -236,7 +261,7 @@ export default defineEventHandler(async (event) => {
   // Run the CP-SAT algorithm (spawns a Python process)
   let cpsatResult
   try {
-    ;({assignments: cpsatResult} = await generateTeamsORTools(cpsatStudents, cpsatProjects, config))
+    ;({assignments: cpsatResult} = await generateTeamsORTools(cpsatStudents, cpsatProjects, { ...config, require_ranked_teams: true }))
   } catch (err: any) {
     throw createError({statusCode: 400, message: err?.message ?? 'Team generation failed.'})
   }

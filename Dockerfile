@@ -26,13 +26,18 @@ RUN pnpm run build
 FROM node:22-bookworm-slim AS deployment
 WORKDIR /app
 
-# Team generation runs the CP-SAT solver in Python (server/services/CPSAT/ortools.ts).
+# Team generation runs the CP-SAT solver in Python (server/services/CPSAT/ortools.ts), and project
+# PDF import runs server/services/project-pdf/extract.py in its own venv.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 python3-venv \
   && rm -rf /var/lib/apt/lists/* \
   && python3 -m venv /opt/solver \
-  && /opt/solver/bin/pip install --no-cache-dir ortools
+  && /opt/solver/bin/pip install --no-cache-dir ortools \
+  && python3 -m venv /opt/project-pdf
+COPY server/services/project-pdf/requirements.txt /tmp/project-pdf-requirements.txt
+RUN /opt/project-pdf/bin/pip install --no-cache-dir -r /tmp/project-pdf-requirements.txt
 ENV PATH="/opt/solver/bin:$PATH"
+ENV PROJECT_PDF_PYTHON=/opt/project-pdf/bin/python
 
 COPY --from=builder /app/.output ./
 # ortools.ts looks for the solver at <working dir>/server/services/CPSAT/team_generator.py.

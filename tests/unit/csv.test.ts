@@ -12,8 +12,10 @@ describe('bid file', () => {
   it('skips blank lines and fills missing cells', () => {
     expect(parseCsv('A,B\n\n1\n')).toEqual([{ A: '1', B: '' }])
   })
-  it('names the missing columns', () => {
-    expect(validateBidRows([{ Name: 'x' }]).missingColumns).toContain('SSO ID')
+  it('names the missing columns, but SSO ID is optional (real bid files have none)', () => {
+    const missing = validateBidRows([{ Name: 'x' }]).missingColumns
+    expect(missing).toContain('Enrollment')
+    expect(missing).not.toContain('SSO ID')
   })
   it('an empty file is an error', () => {
     expect(validateBidRows([]).errors).toHaveLength(1)

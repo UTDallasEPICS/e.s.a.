@@ -6,7 +6,7 @@
  *   row["Student Name"]  – either full name ("Last, First") OR first name only
  *   row[""]              – optional last-name column in older CSV layouts
  *   row["Student Email"] – email
- *   row["SSO ID"]        – netID (skip row if blank)
+ *   row["SSO ID"]        – optional netID (email/name fallback when absent)
  *   row["Classification"]– Freshman | Sophomore | Junior | Senior
  *   row["Enrollment"]    – "EPCS 2200" | "EPCS 3200"
  *   row["School and Major"] – "Erik Jonsson … :::: Computer Science"
@@ -79,7 +79,7 @@ function parseStudentName(row: Record<string, any>): { firstName: string; lastNa
       row['name'] ??
       ''
   ).trim()
-  const rawLastNameColumn = String(row[''] ?? '').trim()
+  const rawLastNameColumn = String(row['Last Name'] ?? row['lastName'] ?? row[''] ?? '').trim()
 
   // New layout: full name is in a single column as "Last, First".
   if (rawName.includes(',')) {
@@ -316,10 +316,13 @@ export default defineEventHandler(async (event) => {
 
     const orgPartRaw = normalizeProjectText(orgPartSource)
     const projectPartRaw = normalizeProjectText(projectPartSource)
+    // A shared project brief can have distinct bidding teams. Never collapse these
+    // explicitly named variants onto their unsuffixed parent by substring matching.
+    const teamVariant = projectPartSource.match(/\((Hardware|Software)\s+Team\)\s*$/i)?.[1]?.toLowerCase()
     const orgPart = aliasLookup.get(orgPartRaw) ?? orgPartRaw
     const projectPart = aliasLookup.get(projectPartRaw) ?? projectPartRaw
 
-    const candidates = [normalizedFull, orgPart, projectPart]
+    const candidates = (teamVariant ? [normalizedFull, projectPart] : [normalizedFull, orgPart, projectPart])
       .map((c) => normalizeProjectKey(c))
       .filter(Boolean)
 
@@ -328,9 +331,11 @@ export default defineEventHandler(async (event) => {
       if (projectLookup.has(candidate)) return projectLookup.get(candidate)!
     }
 
-    for (const [name, id] of projectLookup) {
-      for (const candidate of candidates) {
-        if (name.includes(candidate) || candidate.includes(name)) return id
+    if (!teamVariant) {
+      for (const [name, id] of projectLookup) {
+        for (const candidate of candidates) {
+          if (name.includes(candidate) || candidate.includes(name)) return id
+        }
       }
     }
 
@@ -341,7 +346,7 @@ export default defineEventHandler(async (event) => {
     const project = await projectService.createProject({
       name: projectName,
       description: '',
-      type: 'SOFTWARE',
+      type: teamVariant === 'hardware' ? 'HARDWARE' : 'SOFTWARE',
       status: 'NEW',
       repoURL: '',
       partnerId,

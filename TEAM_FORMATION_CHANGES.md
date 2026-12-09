@@ -6,31 +6,22 @@ What the **Team Formation** page does on this branch (`dadrean/team-integration`
 
 Staff wanted to place certain 3200 students into teams *before* running the main algorithm on everyone else, so a returning student or a student with special circumstances can be locked into the right team first. That grew into a full workflow: generate, lock the teams you like, regenerate for the rest, and fix individual students by hand, always with each student's preferences in view.
 
-## Skills tie-break (Oct 28, 2026)
+## Ranked placement and skill fit
 
-When several students want an over-subscribed project, ties are now settled in this order, and **never ahead of a
-real choice score**:
+- Generation assigns each bidder to an active team they ranked. Students without
+  bids can fill other seats. Unranked locks on bidders must be resolved before
+  generating. If the team constraints and ballots cannot all be satisfied, the
+  current roster stays on the board.
+- The solver maximizes the number of bidders getting a top-three choice first.
+  It then optimizes weighted preferences and existing team-fit rules, breaks ties
+  by prior 3200 experience and semesters, and uses skill fit last.
+- Skill fit uses student skills and the saved project description, which includes
+  requested skills when imported from a PDF. JEV scores contested projects when
+  configured and uses TF-IDF for a whole project when evaluation fails or exceeds
+  the request budget. See [scoring and configuration](docs/design/description-scoring.md).
+- Manual placement and finalization retain the existing staff controls.
 
-1. Has been in 3200 before.
-2. More semesters in EPICS.
-3. **Skill fit** between the student's bid-form skills and the project's new **Skills (tie-break)** field
-   (Database → Projects). Empty skills on either side means no signal.
-
-- Skill fit is a local TF-IDF cosine (`server/services/CPSAT/skill_match.py`, same method as
-  `scripts/skills-baseline/tfidf.py`). Fixed rules, no network, same data gives the same answer.
-- **Optional LLM scoring (off by default).** Set `SKILL_TIEBREAK_PROVIDER=gemini` and `GEMINI_API_KEY` (model via
-  `GEMINI_MODEL`) to have Gemini score only students competing for an over-subscribed project (top 3 choices), using
-  the shared 0-3 rubric from the benchmark. It only replaces the TF-IDF number inside level 3; it cannot move anyone
-  off their choices. If any call for a project fails, that project falls back to TF-IDF for everyone. Per request,
-  `skillProvider` in the body of `generate` / `suggest-locks` does the same. Jev is not wired in yet.
-- **Bug fixed:** `ortools.ts` listed the fields it sent to Python and left out `priorSemesters` /
-  `prior3200Semesters`, so the experience tie-break never reached the solver. It does now.
-- The solver now solves in stages: real score first, then experience, then skill fit, each stage holding the previous best. Summed fit points could otherwise outweigh an experience step across students. `SCORE_SCALE` is now 10 (just enough to make real scores integers).
-- Run `npx prisma migrate deploy` then `npx prisma generate` (new `Project.skills` column).
-- Tests: `cd server/services/CPSAT && python3 -m unittest test_skill_match test_tie_break` (the second needs
-  `ortools`).
-
-### Tie-breaks report, unplaced students, Gemini switch
+### Tie-breaks report and unplaced students
 
 - **Tie-breaks button** (Manage Teams toolbar, next to Not top 3). Opens a read-only report
   (`GET /api/team-formation/tie-breaks`, component `app/components/TieBreakModal.vue`):
@@ -42,11 +33,9 @@ real choice score**:
   - **Export CSV** saves the whole report.
   - Second tab, **No team yet**: students on this day who aren't on any team (name, class, first pick or "No bid",
     skills). This answers the old "board doesn't show students with no team" gap in a list, not on the board.
-- **Skill tie-break switch** (⚙ → Rules → Skill tie-break). Turns the optional Gemini scoring on for Regenerate and
-  the 3200 suggestions. Disabled unless the server has `GEMINI_API_KEY`. Off by default.
+- **Score skills with JEV** (⚙ → Rules → Placement and skill tie-break) selects JEV for generation, 3200 suggestions, and the report. It requires `OPENROUTER_API_KEY`.
 - `server/utils/skillFit.ts` is a TypeScript copy of the Python TF-IDF so the report shows the same numbers as the
   solver. `sh scripts/skills-baseline/check_parity.sh` (Node 22, run from the repo root) checks they agree.
-- Still not built: Jev scoring, and showing tie-break reasons on the team cards themselves.
 
 ## Latest changes (Oct 27, 2026)
 
@@ -174,7 +163,9 @@ The Oct 27, 2026 changes were checked in Chrome on Fall 2026 Wednesday: page hei
 frame for phones, and the export file's rows against the database team by team. The final-version paths were
 clicked through by hand.
 
-### Gemini skill tie-break, finished (Oct 28, 2026)
+### Historical Gemini integration (Oct 28, 2026)
+The staff controls now use JEV. Gemini remains available through the API.
+
 - **Turn it on:** put `GEMINI_API_KEY=...` in `.env`, restart `pnpm dev`, then ⚙ → Rules → Skill tie-break → switch on
   "Score skills with Gemini". Off by default. Optional `GEMINI_MODEL` (default `gemini-3.5-flash`; Google retired
   `gemini-2.5-flash` in Oct 2026).
