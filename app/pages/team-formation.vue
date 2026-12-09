@@ -1178,7 +1178,8 @@
       for (const k of URL_KEYS) delete query[k]
       if (semesterId.value) {
         query.semester = semesterId.value
-        query.step = STEP_KEYS[activeSection.value - 1]
+        const step = STEP_KEYS[activeSection.value - 1]
+        if (step) query.step = step
         if (activeSection.value >= MANAGE_STEP) {
           query.day = meetingDay.value.toLowerCase()
           if (activeSection.value === MANAGE_STEP && workbenchTeamIds.value.length)

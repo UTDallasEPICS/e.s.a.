@@ -10,7 +10,8 @@
 
 import {suggestUpperclassPlacements} from '#server/services/CPSAT/ortools'
 import type {Student as CPSATStudent, Project as CPSATProject} from '#server/services/CPSAT/ortools'
-import {Choice, Project, ProjectMeetingDay, Season} from '@@/prisma/generated/client'
+import {ProjectMeetingDay, Season} from '@@/prisma/generated/client'
+import type {Choice, Project} from '@@/prisma/generated/client'
 import {prisma} from '#server/utils/prisma'
 import {getPriorExperience} from '#server/utils/priorExperience'
 import {computeSkillScoresDetailed, resolveProvider} from '#server/services/skillFitService'
