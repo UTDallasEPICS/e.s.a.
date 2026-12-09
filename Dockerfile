@@ -38,10 +38,8 @@ COPY --from=builder /app/.output ./
 # ortools.ts looks for the solver at <working dir>/server/services/CPSAT/team_generator.py.
 COPY --from=builder /app/server/services/CPSAT/team_generator.py /app/server/services/CPSAT/skill_match.py ./server/services/CPSAT/
 
-# The Database pages' records file holds real student data and is never baked into the image
-# (.dockerignore). Mount it and point ESA_RECORDS_FILE at it, e.g.
-#   -v /secure/verified-data.json:/data/verified-data.json -e ESA_RECORDS_FILE=/data/verified-data.json
-# Edits made on those pages are saved to ESA_RECORD_EDITS_FILE (default local-data/record-edits.json);
-# put that on a volume too so they survive a new container.
+# Real student data is never baked into the image (.dockerignore). The Database page reads the
+# database (DATABASE_URL). Its Recovery list is saved to ESA_RECOVERY_FILE (default
+# local-data/recovery.json); put that on a volume so it survives a new container.
 EXPOSE 3000
 CMD ["node", "./server/index.mjs"]

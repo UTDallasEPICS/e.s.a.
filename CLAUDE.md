@@ -60,15 +60,16 @@ translates Prisma rows into the CP-SAT wire types (which key on project _names_,
 spellings), shells out to `server/services/CPSAT/team_generator.py` via `ortools.ts`, then maps names back to ids.
 It post-processes: students with no valid choices get placed into undersized teams, undersized teams borrow from
 oversized ones, and the request 400s if minimum team size still can't be met. It writes `Membership` rows as a side
-effect — calling it twice for a semester will duplicate memberships.
+effect, replacing the unlocked non-mentor memberships for that semester and day in one transaction (locked and
+mentor memberships are kept), so running it again re-solves rather than duplicating.
 
 **Integrations.** `discordBotService.ts` and `githubService.ts` hold module-level singletons and mutable status
 (`running`/`stopped`/`error`) that `/api/discord/*` and `/api/github/*` start, stop, and query. Both degrade
 gracefully at runtime when `DISCORD_BOT_TOKEN` / `GITHUB_TOKEN` are absent, but `GithubManagement.ts` statically
 `import`s `@octokit/rest` at module top-level and Nitro bundles all of `server/api/**` into one module graph, so a
 missing package anywhere in it 500s _every_ API route — check for an uninstalled top-level import first if routes
-fail with `Cannot find package '...'`. `server/plugins/discordBot.ts` also auto-starts a bot at Nitro startup,
-duplicating `discordBotService` — be aware both paths exist before changing bot lifecycle.
+fail with `Cannot find package '...'`. `server/plugins/discordBot.ts` starts the bot at Nitro startup by calling
+`startDiscordBot()`, so there is only ever one bot and Stop reaches it; keep all bot lifecycle in that service.
 
 **Frontend** (`app/`) implements the Database page from `docs/design/ui.md`, gated by `app/middleware/auth.global.ts`
 (no session → `/auth`, session on `/auth` → `/`). Auth is Better Auth email-OTP only, no passwords. Major records
@@ -79,6 +80,10 @@ response, edited via `useRecordModals()` modals or row-expansion, never fetched 
 All records tab (`database-redesign/RecordsPage.vue`), which gates tab/semester switching through `confirmDiscard` so a
 `UTabs` panel unmount never silently destroys staged changes. The other tabs (Dashboard, Students, Projects, Partners,
 Insights) show a copy of the database that `loadDatabase()` in `app/components/data.ts` loads in the browser.
+Their Remove button only hides a record: the Recovery list is saved on the server (`server/utils/recoveryList.ts`,
+`local-data/recovery.json`) and the record stays in the database until it is permanently deleted. AI Mode answers
+from the same loaded records, and `server/utils/ai/plannerPrivacy.ts` swaps people's names and contact details for
+placeholders before anything is sent to OpenRouter.
 See `app/composables/` and `app/utils/` for shared building blocks before adding a new one.
 
 ## Docs

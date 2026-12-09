@@ -105,7 +105,16 @@ export const auth = betterAuth({
             subject: 'Your ESA sign-in code',
             text: `Your ESA sign-in code is ${otp}. It expires shortly.`,
           })
-        } catch {
+        } catch (error) {
+          // Say why in the server log (never the code or the password). Gmail's "535 Username and
+          // Password not accepted" means EMAIL_PASS has to be a Google app password.
+          const e = error as { code?: string; responseCode?: number; message?: string }
+          console.error(
+            `[auth] Sign-in email to ${email} was not sent: ${e.code ?? ''} ${e.responseCode ?? ''} ${e.message ?? error}`.trim(),
+            e.responseCode === 535 || e.code === 'EAUTH'
+              ? '- the mail server refused EMAIL_USER/EMAIL_PASS. For Gmail, set EMAIL_PASS to an app password.'
+              : ''
+          )
           // Check whether ctx before running this branch.
           if (ctx) (ctx.context as typeof ctx.context & { emailDeliveryFailed?: boolean }).emailDeliveryFailed = true
           // Stop this operation and tell the caller why it cannot continue.
