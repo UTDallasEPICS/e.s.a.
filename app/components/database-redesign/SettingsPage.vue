@@ -135,6 +135,17 @@
       <button class="secondary-button" @click="emit('reset')">Reset {{ theme }} colors</button>
     </div>
 
+    <section class="stat-card settings-mode-card" aria-labelledby="ai-mode-guide-heading">
+      <div>
+        <h2 id="ai-mode-guide-heading" class="settings-label">AI Mode Guide</h2>
+        <p>See what AI Mode can compare, example questions, and how to check the results.</p>
+      </div>
+      <a class="secondary-button" href="/esa-ai-guide.html" target="_blank" rel="noopener">
+        Open Guide
+      </a>
+      <a class="secondary-button" href="/esa-ai-guide.html" download>Download Guide</a>
+    </section>
+
     <section class="stat-card settings-mode-card">
       <div>
         <div class="settings-label">Color mode to customize</div>

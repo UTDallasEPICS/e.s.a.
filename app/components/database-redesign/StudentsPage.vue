@@ -567,10 +567,12 @@
         )
     ).length
   }
-  // Recalculate course2200Count when the values it reads change.
-  const course2200Count = computed(() => studentsInCourse('EPCS 2200'))
-  // Recalculate course3200Count when the values it reads change.
-  const course3200Count = computed(() => studentsInCourse('EPCS 3200'))
+  const recordedCourses = computed(() => [...new Set(students.flatMap(student =>
+    student.semesters.map(id => getStudentCourse(getStudentForSemester(student, id)))
+  ))].filter(course => course !== 'Unknown').sort())
+  const courseCounts = computed(() => recordedCourses.value
+    .map(label => ({ label, count: studentsInCourse(label) }))
+    .filter(course => course.count > 0))
   // Recalculate unknownCourseCount when the values it reads change.
   const unknownCourseCount = computed(() => studentsInCourse('Unknown'))
 
@@ -696,8 +698,7 @@
           <label>
             <span>EPICS Course</span>
             <select v-model="student.courseEnrollment">
-              <option value="EPCS 2200">EPCS 2200</option>
-              <option value="EPCS 3200">EPCS 3200</option>
+              <option v-for="course in recordedCourses" :key="course" :value="course">{{ course }}</option>
             </select>
           </label>
         </div>
@@ -760,15 +761,9 @@
       </div>
 
       <div class="students-enrollment-metrics">
-        <div class="students-enrollment-metric">
-          <strong>{{ course2200Count }}</strong>
-          <span>EPCS 2200</span>
-          <small>Students</small>
-        </div>
-
-        <div class="students-enrollment-metric">
-          <strong>{{ course3200Count }}</strong>
-          <span>EPCS 3200</span>
+        <div v-for="course in courseCounts" :key="course.label" class="students-enrollment-metric">
+          <strong>{{ course.count }}</strong>
+          <span>{{ course.label }}</span>
           <small>Students</small>
         </div>
       </div>
@@ -1105,8 +1100,7 @@
                       <span>EPICS Course</span>
                       <select v-model="editStudentForm.courseEnrollment">
                         <option :value="null">Unknown</option>
-                        <option value="EPCS 2200">EPCS 2200</option>
-                        <option value="EPCS 3200">EPCS 3200</option>
+                        <option v-for="course in recordedCourses" :key="course" :value="course">{{ course }}</option>
                       </select>
                     </label>
                   </div>

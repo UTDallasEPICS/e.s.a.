@@ -13,5 +13,8 @@ dev.db*
 data/
 app/components/verified-data.json
 app/components/fall2026.json
+.env.*
 *.db
-*.db-*
+*.db-journal
+*.db-wal
+*.db-shm

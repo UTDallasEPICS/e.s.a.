@@ -21,7 +21,7 @@
   import {
     students,
     partners,
-    choices,
+    getEditedReportWorkspace,
     projects,
     semesters,
     teams,
@@ -464,8 +464,9 @@
   function contentHref(reference: { type: string; id: string; semesterId?: string; url?: string }) {
     // Check whether reference.type === 'external' before running this branch.
     if (reference.type === 'external') return reference.url ?? '#'
-    // Pass `/database?${reference.type}=${encodeURIComponent(reference.id)}${reference.semesterId ? `& back to the caller.
-    return `/database?${reference.type}=${encodeURIComponent(reference.id)}${reference.semesterId ? `&semester=${encodeURIComponent(reference.semesterId)}` : ''}`
+    // Pass `/database-redesign?${reference.type}=${encodeURIComponent(reference.id)}${reference.semesterId ? `& back to the caller.
+    const page = reference.type === 'student' ? 'student-information' : reference.type === 'project' ? 'project-details' : 'partners'
+    return `/${page}?${reference.type}=${encodeURIComponent(reference.id)}${reference.semesterId ? `&semester=${encodeURIComponent(reference.semesterId)}` : ''}`
   }
   // Define the helper that will content references.
   function contentReferences(
@@ -804,7 +805,7 @@
           question,
           previousQuestion,
           conversationId: conversationId.value,
-          workspace: { semesters, students, projects, partners, teams, choices },
+          workspace: getEditedReportWorkspace(),
           selectedSemester: selectedSemester.value,
         },
       })
@@ -1413,10 +1414,13 @@
   // Recalculate unknownCourseCount when the values it reads change.
   const unknownCourseCount = computed(() => countStudentsWithCourse('Unknown'))
   // Recalculate courseStats when the values it reads change.
-  const courseStats = computed(() => [
-    { label: 'EPCS 2200', value: countStudentsWithCourse('EPCS 2200'), tone: 'gold' },
-    { label: 'EPCS 3200', value: countStudentsWithCourse('EPCS 3200'), tone: 'teal' },
-  ])
+  const courseStats = computed(() => {
+    const courses = new Set(students.flatMap(student => enrollmentSemesterIds.value
+      .filter(id => student.semesters.includes(id))
+      .map(id => getStudentCourse(getStudentForSemester(student, id)))))
+    return [...courses].filter(course => course !== 'Unknown').sort()
+      .map((label, index) => ({ label, value: countStudentsWithCourse(label), tone: index % 2 ? 'teal' : 'gold' }))
+  })
 
   // Define the helper that will is pinned.
   function isPinned(key: string) {

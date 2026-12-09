@@ -229,6 +229,7 @@
       const index = filtered.value.findIndex((item) => item.id === projectId)
       // Update currentPage.value with the value on the right.
       currentPage.value = index >= 0 ? Math.floor(index / projectsPerPage) + 1 : 1
+      if (!import.meta.client) return
       await nextTick()
       // Call document .getElementById(`project-${projectId}`) ?.scrollIntoView to run this step.
       document

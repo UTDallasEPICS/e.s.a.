@@ -43,13 +43,7 @@ export const auth = betterAuth({
       }
     }),
   },
-  emailAndPassword: {
-    enabled: true,
-    disableSignUp: true,
-    minPasswordLength: 8,
-    maxPasswordLength: 128,
-    revokeSessionsOnPasswordReset: true,
-  },
+  emailAndPassword: { enabled: false },
   database: prismaAdapter(prisma, {
     provider: 'sqlite',
   }),
@@ -87,7 +81,23 @@ export const auth = betterAuth({
   },
   plugins: [
     emailOTP({
-      async sendVerificationOTP({ email, otp }, ctx) {
+      async sendVerificationOTP({ email, otp, type }, ctx) {
+        // Dev-only: the code is printed in the server log so local sign-in works without a real
+        // mail account. Codes are sign-in credentials, so this never runs in production.
+        if (import.meta.dev) {
+          console.log(`OTP for ${email} (${type}): ${otp}`)
+          try {
+            await transporter.sendMail({
+              from: process.env.EMAIL_FROM,
+              to: email,
+              subject: 'Your ESA sign-in code',
+              text: `Your ESA sign-in code is ${otp}. It expires shortly.`,
+            })
+          } catch {
+            // No mail sender set up locally; the code above is enough.
+          }
+          return
+        }
         try {
           await transporter.sendMail({
             from: process.env.EMAIL_FROM,

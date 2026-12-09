@@ -2,13 +2,13 @@
   /**
    * Purpose
    * Render the index part of the ESA interface.
-   *
+   * 
    * Inputs
    * - The component’s props, shared state, and any user actions it handles.
-   *
+   * 
    * Outputs
    * - Rendered controls or content, plus events exposed to the parent where applicable.
-   *
+   * 
    * Pseudocode
    * Read the inputs → prepare values for display → render the template → respond to user actions.
    */
@@ -118,7 +118,8 @@
         <h1 class="text-3xl font-bold tracking-tight text-highlighted">Dashboard</h1>
         <p class="mt-1 text-gray-500 dark:text-gray-400">Manage your account settings.</p>
       </div>
-      <div class="flex justify-between gap-4 md:items-center">
+      <div class="flex flex-wrap gap-3 md:items-center">
+        <UButton to="/database" label="Open Redesigned Dashboard" />
         <UModal :open="isModalOpen">
           <UButton
             color="success"

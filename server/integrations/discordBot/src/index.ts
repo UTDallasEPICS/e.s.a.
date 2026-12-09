@@ -11,7 +11,7 @@
  * Pseudocode
  * Load the dependencies → define the file’s rules or helpers → expose them for other files to use.
  */
-/*
+/* 
 S.C.I.P.E. - Smart Computer Interface for Protocol Execution
 Created by: Alex Quigley
 */

@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
   // Authorization precedes all protected data reads and all planner/executor work.
   const startedAt = Date.now()
   // Define session for the steps below.
-  const session = await requireAdmin(event)
+  const reportUserId = (await requireAdmin(event)).user.id
   // Define body for the steps below.
   const body = await readBody(event)
   // Check whether typeof body?.question !== 'string' || !body.question.trim() || body.question.length > 4000 before running this branch.
@@ -67,7 +67,7 @@ export default defineEventHandler(async (event) => {
     })
   }
   // Use reportConversation to initialize conversation.
-  const conversation = reportConversation(session.user.id, body.conversationId)
+  const conversation = reportConversation(reportUserId, body.conversationId)
   // Use conversation.session.turns.at to initialize last.
   const last = conversation.session.turns.at(-1)
   // Use conversation.session.turns.findLast to initialize lastAnswer.
@@ -100,7 +100,7 @@ export default defineEventHandler(async (event) => {
             semester: turn.semester,
           })),
         requestPlan: async (messages) =>
-          cachedReportPlan(session.user.id, config.openrouterModel, messages, async () => {
+          cachedReportPlan(reportUserId, config.openrouterModel, messages, async () => {
             // Define response for the steps below.
             const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
               method: 'POST',

@@ -192,7 +192,7 @@ export const partners: Partner[] = [
     id: 'P51',
     name: 'Comet Cupboard',
     contact: 'Bel Khuu',
-    email: 'bel.khuu@utdallas.edu',
+    email: 'person1@example.edu',
     phone: '',
     activeProjects: 1,
   },
@@ -216,7 +216,7 @@ export const partners: Partner[] = [
     id: 'P75',
     name: 'Hope Restored Missions',
     contact: 'Jim Alexander',
-    email: 'jimalex8115@gmail.com',
+    email: 'person2@example.edu',
     phone: '',
     activeProjects: 1,
   },
@@ -224,7 +224,7 @@ export const partners: Partner[] = [
     id: 'P80',
     name: 'UTDesign',
     contact: 'Andrea Turcatti',
-    email: 'turcatti@utdallas.edu',
+    email: 'person3@example.edu',
     phone: '',
     activeProjects: 1,
   },
@@ -256,7 +256,7 @@ export const partners: Partner[] = [
     id: 'P100',
     name: 'McKinney Public Library Foundation',
     contact: 'Roben Closs',
-    email: 'robenc@gmail.com',
+    email: 'person4@example.edu',
     phone: '',
     activeProjects: 1,
   },
@@ -280,7 +280,7 @@ export const partners: Partner[] = [
     id: 'P104',
     name: 'BrainCharge',
     contact: 'Vidya Ayyr',
-    email: 'brainchargecaregivers@gmail.com',
+    email: 'person5@example.edu',
     phone: '',
     activeProjects: 1,
   },
@@ -296,7 +296,7 @@ export const partners: Partner[] = [
     id: 'P107',
     name: 'Play with Me Program',
     contact: 'Adriana Baird',
-    email: 'adriana.baird@utdallas.edu',
+    email: 'person6@example.edu',
     phone: '',
     activeProjects: 1,
   },
@@ -360,7 +360,7 @@ export const partners: Partner[] = [
     id: 'P118',
     name: 'The Giving Garden',
     contact: 'Jim Ballestro',
-    email: 'jim.ballestro@gmail.com',
+    email: 'person7@example.edu',
     phone: '',
     activeProjects: 1,
   },
@@ -368,7 +368,7 @@ export const partners: Partner[] = [
     id: 'P121',
     name: 'Center for Children and Families',
     contact: 'Jingyi Xu',
-    email: 'jingyi.xu@utdallas.edu',
+    email: 'person8@example.edu',
     phone: '',
     activeProjects: 1,
   },
@@ -472,7 +472,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Daniel Nguyen',
-    mentorEmail: 'daniel.nguyen7@utdallas.edu',
+    mentorEmail: 'person9@example.edu',
   },
   {
     id: 'PR70',
@@ -483,7 +483,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Tan Vo',
-    mentorEmail: 'tan.vo@utdallas.edu',
+    mentorEmail: 'person10@example.edu',
   },
   {
     id: 'PR72',
@@ -494,7 +494,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Vedansh Patel',
-    mentorEmail: 'vedanshpatel9@gmail.com',
+    mentorEmail: 'person11@example.edu',
   },
   {
     id: 'PR75',
@@ -505,7 +505,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Manav Kothari',
-    mentorEmail: 'manav.kothari@utdallas.edu',
+    mentorEmail: 'person12@example.edu',
   },
   {
     id: 'PR80',
@@ -516,7 +516,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Alex Quigley',
-    mentorEmail: 'alex.quigley@utdallas.edu',
+    mentorEmail: 'person13@example.edu',
   },
   {
     id: 'PR92',
@@ -527,7 +527,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Harsha Koritala',
-    mentorEmail: 'harsha.koritala@utdallas.edu',
+    mentorEmail: 'person14@example.edu',
   },
   {
     id: 'PR95',
@@ -538,7 +538,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Mihir Bajaj',
-    mentorEmail: 'mihir.bajaj@utdallas.edu',
+    mentorEmail: 'person15@example.edu',
   },
   {
     id: 'PR96',
@@ -549,7 +549,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Lauren Anderson',
-    mentorEmail: 'lauren.anderson@utdallas.edu',
+    mentorEmail: 'person16@example.edu',
   },
   {
     id: 'PR100',
@@ -560,7 +560,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Aaron Menezes',
-    mentorEmail: 'aaron.menezes@utdallas.edu',
+    mentorEmail: 'person17@example.edu',
   },
   {
     id: 'PR101',
@@ -571,7 +571,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Teerth Patel',
-    mentorEmail: 'teerth.patel@utdallas.edu',
+    mentorEmail: 'person18@example.edu',
   },
   {
     id: 'PR103',
@@ -582,7 +582,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'David Onwenu',
-    mentorEmail: 'cdo220002@utdallas.edu',
+    mentorEmail: 'person19@example.edu',
   },
   {
     id: 'PR104',
@@ -593,7 +593,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Ahnaf Al Zabir',
-    mentorEmail: 'ahm210003@utdallas.edu',
+    mentorEmail: 'person20@example.edu',
   },
   {
     id: 'PR106',
@@ -604,7 +604,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Evan Lee',
-    mentorEmail: 'evan.lee@utdallas.edu',
+    mentorEmail: 'person21@example.edu',
   },
   {
     id: 'PR107',
@@ -615,7 +615,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Caleb Beeson',
-    mentorEmail: 'caleb.beeson@utdallas.edu',
+    mentorEmail: 'person22@example.edu',
   },
   {
     id: 'PR108',
@@ -626,7 +626,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Max Steele',
-    mentorEmail: 'max.steele@utdallas.edu',
+    mentorEmail: 'person23@example.edu',
   },
   {
     id: 'PR109',
@@ -648,7 +648,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Mihir Bajaj',
-    mentorEmail: 'mihir.bajaj@utdallas.edu',
+    mentorEmail: 'person15@example.edu',
   },
   {
     id: 'PR111',
@@ -659,7 +659,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Vikas Thoutam',
-    mentorEmail: 'vikas.thoutam@utdallas.edu',
+    mentorEmail: 'person24@example.edu',
   },
   {
     id: 'PR112',
@@ -670,7 +670,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Khaled Alshiddi',
-    mentorEmail: 'khaled.alshiddi@utdallas.edu',
+    mentorEmail: 'person25@example.edu',
   },
   {
     id: 'PR114',
@@ -681,7 +681,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Naomi Prabhu',
-    mentorEmail: 'naomi.prabhu@utdallas.edu',
+    mentorEmail: 'person26@example.edu',
   },
   {
     id: 'PR115',
@@ -703,7 +703,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Max Steele',
-    mentorEmail: 'max.steele@utdallas.edu',
+    mentorEmail: 'person23@example.edu',
   },
   {
     id: 'PR117',
@@ -714,7 +714,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Pranita Nagavishnu',
-    mentorEmail: 'nagapranita.nagavishnu@utdallas.edu',
+    mentorEmail: 'person27@example.edu',
   },
   {
     id: 'PR118',
@@ -725,7 +725,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'David Snowden',
-    mentorEmail: 'snowden1405@gmail.com',
+    mentorEmail: 'person28@example.edu',
   },
   {
     id: 'PR119',
@@ -736,7 +736,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Mohammed Ahmed',
-    mentorEmail: 'mohammed.ahmed4@utdallas.edu',
+    mentorEmail: 'person29@example.edu',
   },
   {
     id: 'PR120',
@@ -747,7 +747,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Jonas Wagner',
-    mentorEmail: 'jonas.wagner@utdallas.edu',
+    mentorEmail: 'person30@example.edu',
   },
   {
     id: 'PR121',
@@ -758,7 +758,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Amelie Yu',
-    mentorEmail: 'amelie.yu@utdallas.edu',
+    mentorEmail: 'person31@example.edu',
   },
   {
     id: 'PR122',
@@ -769,7 +769,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Tushar Wani',
-    mentorEmail: 'tushar.wani@utdallas.edu',
+    mentorEmail: 'person32@example.edu',
   },
   {
     id: 'PR123',
@@ -780,7 +780,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Akshay Badgujar',
-    mentorEmail: 'akshaydinesh.badgujar@utdallas.edu',
+    mentorEmail: 'person33@example.edu',
   },
 ])
 

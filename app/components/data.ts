@@ -466,3 +466,11 @@ export function getStudentForSemester(student: Student, selection: string | stri
   const details = semester && student.enrollmentDetails?.[semester.id]
   return details ? { ...student, ...details } : student
 }
+
+/**
+ * The AI request sends browser-side edits only when there are some. Every edit on the Database
+ * page is saved straight to the database, so there is never an unsaved workspace to send.
+ */
+export function getEditedReportWorkspace() {
+  return undefined
+}

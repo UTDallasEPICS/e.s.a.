@@ -15,8 +15,97 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {executeAcademicPlan,resolveAcademicSemesters,validateAcademicPlan,runAcademicQuestion,requestedAcademicChart} from './academicReport'
 import {normalizeV1Response} from '../../../app/components/database-redesign/aiResultPresentation'
+import { localLookup } from './reportPlanCacheAndShortcuts'
 // Define count for the steps below.
 const count={source:'students',view:'count'}
+
+test('semester trends include intermediate terms, sort chronologically, and explain the values', () => {
+  const plan = {
+    source: 'students',
+    view: 'chart',
+    chartType: 'line',
+    groupBy: ['semester'],
+    metrics: [{ function: 'countDistinct', field: 'studentId', alias: 'students' }],
+    orderBy: { field: 'semester', direction: 'asc' },
+  }
+  const scope = resolveAcademicSemesters('Student count trend from Spring 2025 through Fall 2025', 'FA26')
+  assert.deepEqual(scope, ['Spring 2025', 'Summer 2025', 'Fall 2025'])
+  const trend = executeAcademicPlan(plan, scope)
+  assert.deepEqual(trend.result.rows.map(({ values }) => values.semester), scope)
+  assert.match(trend.explanation, /148 in both Spring 2025 and Fall 2025/)
+  assert.match(trend.explanation, /lowest recorded value was 17 in Summer 2025/)
+  assert.deepEqual(
+    resolveAcademicSemesters('Compare student counts from Spring 2016 to Spring 2025', 'FA26'),
+    ['Spring 2016', 'Spring 2025'],
+  )
+})
+
+test('written reflections keep every recorded semester in the requested range', async () => {
+  const result = await runAcademicQuestion(
+    'Give me a written reflection on student enrollment from Spring 2025 through Fall 2025, including each semester',
+    'FA26',
+    {
+      authorized: true,
+      localPlan: (_, question) => localLookup(question),
+      requestPlan: async () => { throw new Error('Expected the enrollment reflection to run locally') },
+    },
+  )
+  assert.equal(result.status, 'answer')
+  if (result.status !== 'answer') return
+  assert.deepEqual(result.result.rows.map(({ values }) => values.students), [148, 17, 148])
+  assert.match(result.explanation, /lowest recorded value was 17 in Summer 2025/)
+})
+
+test('cross-semester comparisons retain both terms and match source totals by category', async () => {
+  for (const [question, category, totals] of [
+    ['Compare students by course between Spring 2026 and Fall 2026', 'course', [150, 159]],
+    ['Comapre studnets by coruse between sprng 2026 and flal 2026', 'course', [150, 159]],
+    ['Compare students by major between Spring 2026 and Fall 2026', 'major', [150, 159]],
+    ['Compare students by class standing between Spring 2026 and Fall 2026', 'classYear', [150, 159]],
+    ['Compare projects by status between Spring 2026 and Fall 2026', 'projectStatus', [29, 31]],
+  ] as const) {
+    const result = await runAcademicQuestion(question, 'SP26', {
+      authorized: true,
+      localPlan: (_, text) => localLookup(text),
+      requestPlan: async () => { throw new Error('Expected the comparison to run locally') },
+    })
+    assert.equal(result.status, 'answer', question)
+    if (result.status !== 'answer') continue
+    assert.deepEqual(result.plan.groupBy, ['semester', category])
+    assert.deepEqual(result.result.rows.map(({ values }) => values.semester), ['Spring 2026', 'Fall 2026'])
+    const metrics = result.result.columns.filter((column) => column.role === 'metric')
+    assert.deepEqual(result.result.rows.map(({ values }) =>
+      metrics.reduce((sum, metric) => sum + Number(values[metric.key]), 0)
+    ), totals)
+  }
+})
+
+test('ethnicity filters explain when the semester source did not record ethnicity', () => {
+  const response = executeAcademicPlan({
+    source: 'students',
+    view: 'list',
+    select: ['studentName', 'semester', 'raceEthnicity'],
+    filters: [{ field: 'raceEthnicity', operator: 'eq', value: 'Asian' }],
+  }, ['Fall 2026'])
+  assert.equal(response.status, 'no_data')
+  assert.match(response.explanation, /source did not record race or ethnicity/)
+})
+
+test('a project partner lookup also returns team size when requested', async () => {
+  const result = await runAcademicQuestion(
+    'Who was the community partner for Donor and Grant Tracker in Fall 2026 and how many students were on its team?',
+    'SP26',
+    {
+      authorized: true,
+      localPlan: (_, question) => localLookup(question),
+      requestPlan: async () => { throw new Error('Expected the project lookup to run locally') },
+    },
+  )
+  assert.equal(result.status, 'answer')
+  if (result.status !== 'answer') return
+  assert.equal(result.result.rows[0]?.values.partner, 'McKinney Public Library Foundation')
+  assert.equal(result.result.rows[0]?.values.teamSize, 5)
+})
 // Call test to run this step.
 test('real semester enrollment counts and explicit semester precedence',()=>{
   // Repeat the following steps for each item in [['fall 2026','SP26',159],['2026 fall year','SP26',159],['FA26','SP26',159],['fall 26','SP26',159],[.
@@ -25,9 +114,9 @@ test('real semester enrollment counts and explicit semester precedence',()=>{
     const result=executeAcademicPlan(count,resolveAcademicSemesters(text,selected));assert.equal(result.result.rows[0]?.values.students,expected)
   }
   // Call assert.equal to run this step.
-  assert.equal(executeAcademicPlan(count,resolveAcademicSemesters('all semesters','FA26')).result.rows[0]?.values.students,286)
+  assert.equal(executeAcademicPlan(count,resolveAcademicSemesters('all semesters','FA26')).result.rows[0]?.values.students,1859)
   // Call assert.equal to run this step.
-  assert.equal(executeAcademicPlan(count,resolveAcademicSemesters('summer 2026','FA26')).status,'no_data')
+  assert.equal(executeAcademicPlan(count,resolveAcademicSemesters('summer 2026','FA26')).result.rows[0]?.values.students,15)
   // Call assert.deepEqual to run this step.
   assert.deepEqual(new Set(resolveAcademicSemesters('compare Spring and Fall 2026','FA26')),new Set(['Spring 2026','Fall 2026']))
   // Call assert.deepEqual to run this step.

@@ -1010,3 +1010,4 @@ function isRecord(value: unknown): value is Record<string, any> {
   // Pass typeof value === 'object' && value !== null && !Array.isArray(value) back to the caller.
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
