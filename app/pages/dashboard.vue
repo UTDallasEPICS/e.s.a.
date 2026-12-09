@@ -45,6 +45,13 @@
   definePageMeta({
     key: 'esa-workspace',
     middleware: (to) => {
+      const oldPaths: Record<string, string> = {
+        '/students': '/student-information', '/student': '/student-information',
+        '/projects': '/project-details', '/project': '/project-details',
+        '/insights': '/demographics-insights', '/insight': '/demographics-insights',
+      }
+      const destination = oldPaths[to.path]
+      if (destination) return navigateTo({ path: destination, query: to.query, hash: to.hash }, { replace: true })
       if (to.path !== '/database-redesign') return
       const path = to.query.student ? '/student-information'
         : to.query.project ? '/project-details'
