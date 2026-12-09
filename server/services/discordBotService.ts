@@ -15,38 +15,127 @@ import { Client, IntentsBitField } from 'discord.js'
 import eventHandler from '../integrations/discordBot/src/handlers/eventHandler'
 import { setClient } from '../integrations/discordBot/src/utils/clientInstance'
 
-// Define botClient for the steps below.
+// The one Discord bot this server runs. server/plugins/discordBot.ts starts it at boot and
+// /api/discord/start|stop|restart control it, all through these functions, so there is never a
+// second logged-in bot answering every event twice.
 let botClient: Client | null = null
-// Define botStatus for the steps below.
 let botStatus: 'running' | 'stopped' | 'error' = 'stopped'
-// Define botError for the steps below.
 let botError: string | null = null
+let starting: Promise<{ success: boolean; message: string }> | null = null
+let tsRuntime: Promise<boolean> | null = null
 
-// Define the helper that will start discord bot.
+// The bot's event files (server/integrations/discordBot/src/events) are .ts files loaded from disk
+// at runtime, so a TypeScript loader has to be registered first. Tried once per server.
+// Loads a package that may not be installed. A variable specifier keeps the bundler from trying to
+// include it (a missing package must not break the build) and TypeScript from needing its types.
+function optionalImport(name: string): Promise<any> {
+  return import(/* @vite-ignore */ name)
+}
+
+async function tryRegister(): Promise<boolean> {
+  const attempts: { name: string; loader: () => Promise<boolean> }[] = [
+    {
+      name: 'esbuild-register (dist/node)',
+      loader: async () => {
+        const mod = await optionalImport('esbuild-register/dist/node')
+        if (mod && typeof mod.register === 'function') {
+          mod.register({ extensions: ['.ts', '.tsx'] })
+          return true
+        }
+        return false
+      },
+    },
+    {
+      name: 'esbuild-register (package)',
+      loader: async () => {
+        const mod = await optionalImport('esbuild-register')
+        if (mod && typeof (mod as any).register === 'function') {
+          ;(mod as any).register({ extensions: ['.ts', '.tsx'] })
+          return true
+        }
+        return false
+      },
+    },
+    {
+      name: 'ts-node/esm',
+      loader: async () => {
+        await optionalImport('ts-node/esm')
+        return true
+      },
+    },
+    {
+      name: 'ts-node/register',
+      loader: async () => {
+        await optionalImport('ts-node/register')
+        return true
+      },
+    },
+    {
+      name: 'ts-node (programmatic)',
+      loader: async () => {
+        const mod = await optionalImport('ts-node')
+        if (mod && typeof (mod as any).register === 'function') {
+          ;(mod as any).register({ transpileOnly: true, skipProject: true })
+          return true
+        }
+        return false
+      },
+    },
+  ]
+
+  for (const attempt of attempts) {
+    try {
+      const ok = await attempt.loader()
+      if (ok) {
+        console.log(`[DiscordBot] Registered TypeScript runtime via ${attempt.name}`)
+        return true
+      }
+    } catch (err) {}
+  }
+  return false
+}
+
+function ensureTsRuntime() {
+  tsRuntime ??= tryRegister()
+    .catch(() => false)
+    .then((ok) => {
+      if (!ok) {
+        console.warn(
+          '[DiscordBot] No TypeScript runtime found, so .ts event handlers may not load. ' +
+            'Install one (pnpm add -D esbuild-register) and restart the server.'
+        )
+      }
+      return ok
+    })
+  return tsRuntime
+}
+
 export async function startDiscordBot(): Promise<{ success: boolean; message: string }> {
-  // Check whether botClient && botStatus === 'running' before running this branch.
   if (botClient && botStatus === 'running') {
-    // Pass { success: false, message: 'Bot is already running' } back to the caller.
     return { success: false, message: 'Bot is already running' }
   }
+  // Two Start clicks (or boot plus a click) at once share one start.
+  if (starting) return starting
+  starting = startOnce().finally(() => {
+    starting = null
+  })
+  return starting
+}
 
+async function startOnce(): Promise<{ success: boolean; message: string }> {
   try {
-    // Define token for the steps below.
     const token = process.env.DISCORD_BOT_TOKEN || process.env.TOKEN
 
     // If no token is present, do not throw — return a graceful failure so the
     // dev server can start without the Discord bot. Production should provide
     // the token and will start the bot as expected.
     if (!token) {
-      // Define msg for the steps below.
       const msg = 'DISCORD_BOT_TOKEN or TOKEN is not defined in environment variables'
-      // Call console.warn to run this step.
       console.warn(`⚠️ [DiscordBot] ${msg} — skipping startup`)
-      // Pass { success: false, message: msg } back to the caller.
       return { success: false, message: msg }
     }
 
-    // Update botClient with the value on the right.
+    await ensureTsRuntime()
     botClient = new Client({
       intents: [
         IntentsBitField.Flags.Guilds,
@@ -56,83 +145,59 @@ export async function startDiscordBot(): Promise<{ success: boolean; message: st
       ],
     })
 
-    // Call eventHandler to run this step.
     eventHandler(botClient)
-    // Call setClient to run this step.
     setClient(botClient)
 
     await botClient.login(token)
 
-    // Update botStatus with the value on the right.
     botStatus = 'running'
-    // Update botError with the value on the right.
     botError = null
 
-    // Call console.log to run this step.
     console.log('✅ SCIPE Discord bot started successfully')
-    // Pass { success: true, message: 'Bot started successfully' } back to the caller.
     return { success: true, message: 'Bot started successfully' }
   } catch (error) {
-    // Update botStatus with the value on the right.
     botStatus = 'error'
-    // Update botError with the value on the right.
     botError = error instanceof Error ? error.message : 'Unknown error'
-    // Call console.error to run this step.
+    // Don't leave a half-started client holding a connection.
+    await botClient?.destroy().catch(() => {})
+    botClient = null
     console.error('❌ Error starting Discord bot:', error)
-    // Pass { success: false, message: `Failed to start bot: ${botError}` } back to the caller.
     return { success: false, message: `Failed to start bot: ${botError}` }
   }
 }
-// Define the helper that will stop discord bot.
 export async function stopDiscordBot(): Promise<{ success: boolean; message: string }> {
-  // Check whether !botClient || botStatus === 'stopped' before running this branch.
+  if (starting) await starting
   if (!botClient || botStatus === 'stopped') {
-    // Pass { success: false, message: 'Bot is not running' } back to the caller.
     return { success: false, message: 'Bot is not running' }
   }
 
   try {
     await botClient.destroy()
-    // Update botClient with the value on the right.
     botClient = null
-    // Update botStatus with the value on the right.
     botStatus = 'stopped'
-    // Update botError with the value on the right.
     botError = null
 
-    // Call console.log to run this step.
     console.log('🛑 SCIPE Discord bot stopped')
-    // Pass { success: true, message: 'Bot stopped successfully' } back to the caller.
     return { success: true, message: 'Bot stopped successfully' }
   } catch (error) {
-    // Update botStatus with the value on the right.
     botStatus = 'error'
-    // Update botError with the value on the right.
     botError = error instanceof Error ? error.message : 'Unknown error'
-    // Call console.error to run this step.
     console.error('❌ Error stopping Discord bot:', error)
-    // Pass { success: false, message: `Failed to stop bot: ${botError}` } back to the caller.
     return { success: false, message: `Failed to stop bot: ${botError}` }
   }
 }
 
-// Define the helper that will restart discord bot.
 export async function restartDiscordBot(): Promise<{ success: boolean; message: string }> {
-  // Define stopResult for the steps below.
   const stopResult = await stopDiscordBot()
-  // Check whether stopResult.success || botStatus === 'stopped' before running this branch.
-  if (stopResult.success || botStatus === 'stopped') {
+  // No bot to stop (never started, or the last start failed): just start one.
+  if (stopResult.success || !botClient) {
     await new Promise((resolve) => setTimeout(resolve, 1000))
-    // Pass await startDiscordBot() back to the caller.
     return await startDiscordBot()
   }
-  // Pass stopResult back to the caller.
   return stopResult
 }
 
-// Define the helper that will get bot status.
 export function getBotStatus(): { status: string; error: string | null; uptime: number | null } {
-  // Pass { status: botStatus, error: botError, uptime: botClient?.uptime || null, } back to the caller.
   return {
     status: botStatus,
     error: botError,
@@ -140,8 +205,6 @@ export function getBotStatus(): { status: string; error: string | null; uptime: 
   }
 }
 
-// Define the helper that will get bot client.
 export function getBotClient(): Client | null {
-  // Pass botClient back to the caller.
   return botClient
 }
