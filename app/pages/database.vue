@@ -71,11 +71,11 @@
     light: {
       background: '#f2f0eb',
       card: '#ffffff',
-      foreground: '#1a1200',
+      foreground: '#2b3a27',
       primary: '#1a3a1a',
       secondary: '#e8ede4',
       mutedForeground: '#5a6b52',
-      accent: '#c45c1a',
+      accent: '#a84a10',
       border: '#cdd8c5',
       navigationBackground: '#122612',
       navigationText: '#ffffff',
@@ -91,8 +91,8 @@
     dark: {
       background: '#0f1710',
       card: '#18251a',
-      foreground: '#edf4e9',
-      primary: '#9fc49b',
+      foreground: '#dce6d7',
+      primary: '#edf4e9',
       secondary: '#223225',
       mutedForeground: '#a9bca4',
       accent: '#e47a35',
@@ -109,7 +109,6 @@
       raceChart: '#a5b4fc',
     },
   }
-  let savedPalettes: Partial<ThemePalettes> = {}
   const colorPalettes = ref<ThemePalettes>({
     light: { ...defaultPalettes.light },
     dark: { ...defaultPalettes.dark },
@@ -133,9 +132,7 @@
   watch(
     pinnedItems,
     (items) => {
-      if (import.meta.client) {
-        localStorage.setItem('epics-pinned-items', JSON.stringify(items))
-      }
+      if (import.meta.client) saveLocally('epics-pinned-items', items)
     },
     { deep: true }
   )
@@ -143,9 +140,7 @@
   watch(
     graphDisplay,
     (value) => {
-      if (import.meta.client) {
-        localStorage.setItem('epics-graph-display', JSON.stringify(value))
-      }
+      if (import.meta.client) saveLocally('epics-graph-display', value)
     },
     { deep: true }
   )
@@ -177,10 +172,17 @@
   watch(
     colorPalettes,
     (palettes) => {
-      if (import.meta.client) localStorage.setItem('epics-color-palettes', JSON.stringify(palettes))
+      if (import.meta.client) saveLocally('epics-color-palettes', palettes)
     },
     { deep: true }
   )
+
+  // Remembering settings is a convenience: a private window or blocked storage just skips it.
+  function saveLocally(key: string, value: unknown) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value))
+    } catch {}
+  }
 
   // Fonts and sizes chosen under Settings → Typography.
   type Typography = Partial<{
@@ -347,9 +349,19 @@
   })
   onMounted(() => {
     load().then(() => loaded.value && openFromQuery())
-    colorPalettes.value = {
-      light: { ...defaultPalettes.light },
-      dark: { ...defaultPalettes.dark },
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem('epics-color-palettes') ?? '{}'
+      ) as Partial<ThemePalettes>
+      colorPalettes.value = {
+        light: { ...defaultPalettes.light, ...saved.light },
+        dark: { ...defaultPalettes.dark, ...saved.dark },
+      }
+    } catch {
+      colorPalettes.value = {
+        light: { ...defaultPalettes.light },
+        dark: { ...defaultPalettes.dark },
+      }
     }
 
     try {

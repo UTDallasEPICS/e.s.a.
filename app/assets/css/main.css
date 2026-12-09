@@ -2,32 +2,38 @@
 @import '@nuxt/ui';
 
 @theme static {
-    /* "azure": the accent (app.config.ts), a little less saturated than Tailwind blue. */
-    --color-azure-50: #f0f5fd;
-    --color-azure-100: #dfeafa;
-    --color-azure-200: #c3d8f5;
-    --color-azure-300: #9dc1ee;
-    --color-azure-400: #7cb0f2;
-    --color-azure-500: #2e6fd1;
-    --color-azure-600: #255fba;
-    --color-azure-700: #214f97;
-    --color-azure-800: #20437a;
-    --color-azure-900: #1d3763;
-    --color-azure-950: #15243f;
+    /* Lamiah's fonts: Inter for text, Roboto Slab for headings. */
+    --font-sans: 'Inter', system-ui, sans-serif;
+    --font-display: 'Roboto Slab', serif;
+    --font-mono: 'JetBrains Mono', monospace;
 
-    /* "ink": the greys. 50 is the light page, 950/900/800 the dark page, cards and
-       raised parts. */
-    --color-ink-50: #f6f7f9;
-    --color-ink-100: #eef0f3;
-    --color-ink-200: #dde1e7;
-    --color-ink-300: #c3cad3;
-    --color-ink-400: #98a2b0;
-    --color-ink-500: #616b7a;
-    --color-ink-600: #4b5563;
-    --color-ink-700: #374151;
-    --color-ink-800: #2d3642;
-    --color-ink-900: #20262f;
-    --color-ink-950: #171c23;
+    /* "ember": the accent (app.config.ts), Lamiah's burnt orange. 600 is a shade darker
+       than her #c45c1a (500) so small text is readable on cream. */
+    --color-ember-50: #fdf5ef;
+    --color-ember-100: #fae6d8;
+    --color-ember-200: #f4caae;
+    --color-ember-300: #eca67a;
+    --color-ember-400: #e47a35;
+    --color-ember-500: #c45c1a;
+    --color-ember-600: #a84a10;
+    --color-ember-700: #8a3d10;
+    --color-ember-800: #6f3313;
+    --color-ember-900: #5b2c13;
+    --color-ember-950: #321507;
+
+    /* "ink": the neutrals, cream to forest green. 50 is the light page, 950/900/800 the
+       dark page, cards and raised parts. */
+    --color-ink-50: #f2f0eb;
+    --color-ink-100: #e8ede4;
+    --color-ink-200: #cdd8c5;
+    --color-ink-300: #b3c2a9;
+    --color-ink-400: #8ea085;
+    --color-ink-500: #5a6b52;
+    --color-ink-600: #46563f;
+    --color-ink-700: #2b3a27;
+    --color-ink-800: #223225;
+    --color-ink-900: #18251a;
+    --color-ink-950: #0f1710;
 
     /* Much of the app writes gray-* by hand, so it's the same greys. */
     --color-gray-50: var(--color-ink-50);
@@ -58,33 +64,53 @@
     --ui-success: var(--color-green-800);
     --ui-warning: var(--color-amber-800);
     --ui-error: var(--color-red-700);
-    --ui-info: var(--color-azure-600);
-    --ui-text-dimmed: #69737f;
+    --ui-info: #0f766e;
+    --ui-bg-accented: #e2e8dc;
+    --ui-text-highlighted: #1a3a1a;
+    --ui-text-dimmed: #5f7057;
 }
 
-/* Dark is dark grey rather than black, its text off-white rather than white, and
+/* Dark is forest green rather than black, its text off-white rather than white, and
    each layer up is lighter: page (muted), cards (bg), raised parts (elevated). */
 .dark {
     --ui-primary: var(--ui-color-primary-400);
     --ui-success: #6cc795;
     --ui-warning: #e3b45c;
     --ui-error: #f08a8a;
-    --ui-info: var(--color-azure-400);
+    --ui-info: #5eead4;
     --ui-bg-muted: var(--color-ink-950);
-    --ui-border: #39424f;
-    --ui-border-muted: #39424f;
-    --ui-border-accented: #4b5767;
-    --ui-text-highlighted: #eceff3;
-    --ui-text: #d0d6de;
-    --ui-text-muted: #a3adba;
-    --ui-text-dimmed: #96a0ae;
+    --ui-border: #344a36;
+    --ui-border-muted: #344a36;
+    --ui-border-accented: #49624c;
+    --ui-text-highlighted: #edf4e9;
+    --ui-text: #dce6d7;
+    --ui-text-muted: #a9bca4;
+    --ui-text-dimmed: #9db198;
     /* Hand-written text-gray-500 has no dark version and is too dark to read here. */
     --color-gray-500: var(--ui-text-muted);
+}
+
+/* The side menu is dark green in both modes, so it carries the "dark" class too. */
+.esa-nav {
+    --ui-bg: #122612;
+    --ui-bg-elevated: color-mix(in srgb, #c45c1a 24%, #122612);
+    --ui-border: #2a402a;
+    color: var(--ui-text);
+}
+.dark .esa-nav {
+    --ui-bg: #09150b;
+    --ui-bg-elevated: color-mix(in srgb, #e47a35 20%, #09150b);
 }
 
 /* Show a hand cursor on anything clickable, and a "not allowed" cursor on
    anything that's switched off. */
 @layer base {
+    h1,
+    h2,
+    h3,
+    .font-display {
+        font-family: var(--font-display);
+    }
     button:not(:disabled),
     [role='button']:not([aria-disabled='true']),
     [role='checkbox'],

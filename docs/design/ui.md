@@ -89,15 +89,16 @@ Container width is widened globally to `--ui-container: 95%` (`app/assets/css/ma
 
 | Shell state | Trigger                   | Appearance                              |
 | ----------- | ------------------------- | --------------------------------------- |
-| Light       | `colorMode !== 'dark'`    | Light grey page, white cards, sun icon on the toggle |
-| Dark        | `colorMode === 'dark'`    | Dark grey page, lighter cards (never black), off-white text, moon icon on toggle |
+| Light       | `colorMode !== 'dark'`    | Cream page, white cards, sun icon on the toggle |
+| Dark        | `colorMode === 'dark'`    | Forest green page, lighter cards (never black), off-white text, moon icon on toggle |
 
 **Colour.** Tokens live in `app/assets/css/main.css`; `app/app.config.ts` picks the scales.
 
 - The page is `bg-muted`, cards and tables are `bg-default`, raised parts are `bg-elevated`. Dark mode gets lighter with
   each layer.
-- Blue (`primary`) means something you can press or have selected. Green, amber and red (`success`, `warning`, `error`)
-  are only for status. UT Dallas orange is only the logo.
+- Burnt orange (`primary`) means something you can press or have selected. Green, amber and red (`success`, `warning`, `error`)
+  are only for status.
+- The side menu (`.esa-nav`) is dark green in both modes. Headings are Roboto Slab, text is Inter.
 - Use the tokens (`text-muted`, `text-warning`, `border-default`) rather than raw colours, so both modes stay readable:
   text needs 4.5:1 contrast (WCAG AA).
 - Charts take their series colours from `app/utils/chartPalette.ts`.

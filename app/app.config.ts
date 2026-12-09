@@ -1,10 +1,10 @@
-// One blue ("azure") for anything you can press or have selected, on cool greys
-// ("ink"); both scales are in assets/css/main.css. Green, amber and red are left
-// for status, and UT Dallas orange for the logo.
+// Lamiah's burnt orange ("ember") for anything you can press or have selected, on
+// cream and forest green ("ink"); both scales are in assets/css/main.css. Green,
+// amber and red are left for status.
 export default defineAppConfig({
   ui: {
     colors: {
-      primary: 'azure',
+      primary: 'ember',
       neutral: 'ink',
       warning: 'amber',
     },

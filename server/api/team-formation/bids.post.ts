@@ -220,8 +220,12 @@ export default defineEventHandler(async (event) => {
   // A bare array of rows (the older shape) still imports, it just isn't kept.
   const body = await readBody(event)
   const rows: any[] = Array.isArray(body) ? body : body?.rows
-  const csvText: string | null = Array.isArray(body) ? null : (body?.csv ?? null)
-  const semesterId = getQuery(event).semesterId as string
+  const csvText: string | null =
+    !Array.isArray(body) && typeof body?.csv === 'string' ? body.csv : null
+  const semesterId = getQuery(event).semesterId
+  if (typeof semesterId !== 'string' || !semesterId) {
+    throw createError({ statusCode: 400, message: 'Expected a semester' })
+  }
   const rawMeetingDay = getQuery(event).meetingDay
   const meetingDay =
     typeof rawMeetingDay === 'string' && rawMeetingDay.toUpperCase() === 'WEDNESDAY'
@@ -525,9 +529,19 @@ export default defineEventHandler(async (event) => {
   // Keep the file as uploaded (replacing the day's previous one) so staff can
   // open it on the Bid Files step and check it's the right form.
   const fileName = String(getQuery(event).fileName ?? '').trim() || 'bids.csv'
-  if (csvText) await bidFileService.saveBidFile(semesterId, meetingDay, fileName, csvText)
+  // The import above is already saved, so a failed file write must not turn into "import failed".
+  let fileSaved = false
+  if (csvText) {
+    try {
+      await bidFileService.saveBidFile(semesterId, meetingDay, fileName, csvText)
+      fileSaved = true
+    } catch (error) {
+      console.error('Bid import saved, but keeping the uploaded file failed:', error)
+    }
+  }
 
   return {
+    fileSaved,
     studentsImported,
     choicesCreated,
     partnersCreated,

@@ -49,6 +49,8 @@ const saveBidFile = async (
   fileName: string,
   csvText: string
 ): Promise<void> => {
+  // semesterId becomes a folder name, so it must be a plain id, never a path.
+  if (!/^[A-Za-z0-9_-]+$/.test(semesterId)) throw new Error(`Bad semester id: ${semesterId}`)
   const storagePath = path.join('bids', semesterId, `${crypto.randomUUID()}.csv`)
   const fullPath = path.join(storageRoot(), storagePath)
   await mkdir(path.dirname(fullPath), { recursive: true })

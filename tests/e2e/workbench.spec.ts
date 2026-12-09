@@ -30,13 +30,33 @@ for (const [device, size] of Object.entries(SIZES)) {
   }
 }
 
-test('a long project name does not stretch its column', async ({ board, page }) => {
+for (const [device, size] of Object.entries(SIZES)) {
+  for (const view of VIEWS) {
+    test(`${device}, ${view}: every column is the same width`, async ({ board, page }) => {
+      await page.setViewportSize(size)
+      await board.open([...ALL], view)
+      const widths = await page
+        .locator('table:has(tr[draggable=true]) thead th')
+        .evaluateAll((ths) => ths.slice(1).map((th) => th.getBoundingClientRect().width))
+      expect(widths.length).toBeGreaterThan(1)
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1)
+    })
+  }
+}
+
+test('hovering a cut-off project name shows all of it', async ({ board, page }) => {
   await page.setViewportSize(SIZES.desktop)
-  await board.open(['unbroken', 'short'])
-  const widths = await page
-    .locator('thead th[draggable=true]')
-    .evaluateAll((ths) => ths.map((th) => th.getBoundingClientRect().width))
-  expect(widths[0]! / widths[1]!).toBeLessThan(1.8)
+  await board.open(['long', 'short'])
+  const name = (key: 'long' | 'short') =>
+    page.locator('thead th[draggable=true]').getByText(PROJECTS[key], { exact: true })
+  const label = page.locator('[data-slot=content] > [data-slot=text]')
+  await name('short').hover()
+  await page.waitForTimeout(300)
+  await expect(label).toHaveCount(0)
+  await name('long').hover()
+  await expect(label).toContainText(PROJECTS.long)
+  await name('short').hover()
+  await expect(label).toHaveCount(0)
 })
 
 for (const view of VIEWS) {
@@ -241,6 +261,27 @@ test('locking a whole team sends it back to the grid, and unlocking restores it'
     .getByRole('button', { name: 'Locked. Unlock team' })
     .click()
   await expect.poll(board.placements).toEqual(before)
+})
+
+test('a team left with only locked students takes no one new', async ({ board, page, db }) => {
+  // Everyone on Open Library Kiosk is locked except Sol.
+  await db.membership.updateMany({
+    where: { teamId: teamId('open'), studentId: { not: studentId('Sol Open') } },
+    data: { locked: true },
+  })
+  await board.open([...ALL])
+  await board.cell('Sol Open', 'short').click()
+  const moveAnyway = board.dialog().getByRole('button', { name: 'Move anyway' })
+  await expect(moveAnyway.or(page.getByText('Moved Sol Open'))).toBeVisible()
+  if (await moveAnyway.isVisible()) await moveAnyway.click()
+  await board.expectOn(studentId('Sol Open'), 'short')
+
+  // The team is now fully locked, so moving Lee onto it must be refused.
+  await board.cell('Lee Mid', 'open').click()
+  await expect(page.getByText('Open Library Kiosk is locked')).toBeVisible()
+  await board.expectOn(studentId('Lee Mid'), 'unbroken')
+  const open = await db.membership.findMany({ where: { teamId: teamId('open') } })
+  expect(open.every((m) => m.locked)).toBe(true)
 })
 
 test('Improve opens, fits, and its swap saves both students', async ({ board, page }) => {
