@@ -86,7 +86,7 @@ export function safeResultContext(turn?: Turn) {
     (c: any) =>
       allowed.has(c.key) ||
       (['metric', 'calculation', 'dimension'].includes(c.role) &&
-        !/(email|phone|netid|comments|notes|contact|gender|ethnicity)/i.test(c.key))
+        !/(email|phone|netid|comments|notes|contact|gender|ethnicity|github|discord)/i.test(c.key))
   )
   // Pass { question: turn.question, plan: turn.plan, semester: turn.semester, status: turn.status, explanatio back to the caller.
   return {

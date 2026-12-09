@@ -205,6 +205,9 @@ export async function loadReportData(input?: unknown): Promise<ReportData> {
     prisma.student.findMany({
       select: {
         id: true,
+        // Names only so plannerPrivacy can hide them; they are never sent to the planner.
+        firstName: true,
+        lastName: true,
         github: true,
         discord: true,
         email: true,

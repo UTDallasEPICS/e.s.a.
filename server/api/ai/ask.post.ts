@@ -22,6 +22,7 @@ import {
   rememberReport,
 } from '../../utils/ai/academicReportConversation'
 import { runAcademicQuestion } from '../../utils/ai/academicReport'
+import { plannerNameMask, maskMessages } from '#server/utils/ai/plannerPrivacy'
 import type { AskFlowResult } from '../../utils/ai/askFlow'
 
 // Define seasonPrefixes for the steps below.
@@ -66,6 +67,9 @@ export default defineEventHandler(async (event) => {
       statusMessage: 'The current workspace records could not be validated. Reload and try again.',
     })
   }
+  // Built only when the AI planner is actually called (many questions are answered locally).
+  let mask: ReturnType<typeof plannerNameMask> | undefined
+  const names = () => (mask ??= plannerNameMask(data))
   // Use reportConversation to initialize conversation.
   const conversation = reportConversation(reportUserId, body.conversationId)
   // Use conversation.session.turns.at to initialize last.
@@ -99,8 +103,11 @@ export default defineEventHandler(async (event) => {
             status: turn.status,
             semester: turn.semester,
           })),
-        requestPlan: async (messages) =>
-          cachedReportPlan(reportUserId, config.openrouterModel, messages, async () => {
+        // Names, emails, NetIDs and phones are swapped for placeholders before anything leaves this
+        // server, and put back in the planner's reply (see plannerPrivacy.ts).
+        requestPlan: async (realMessages) => {
+          const messages = maskMessages(realMessages, names().mask)
+          const content = await cachedReportPlan(reportUserId, config.openrouterModel, messages, async () => {
             // Define response for the steps below.
             const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
               method: 'POST',
@@ -128,7 +135,9 @@ export default defineEventHandler(async (event) => {
             if (typeof content !== 'string') throw new Error('Planner response was invalid')
             // Pass content back to the caller.
             return content
-          }),
+          })
+          return typeof content === 'string' ? names().unmask(content) : content
+        },
       })
     )
   } catch {

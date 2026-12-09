@@ -468,9 +468,10 @@ export function getStudentForSemester(student: Student, selection: string | stri
 }
 
 /**
- * The AI request sends browser-side edits only when there are some. Every edit on the Database
- * page is saved straight to the database, so there is never an unsaved workspace to send.
+ * The records AI Mode answers from: the same database records these pages show (loaded by
+ * loadDatabase()). Without them the server falls back to verified-data.json, which is empty on a
+ * fresh checkout, so AI Mode would answer "0 students" while the tabs list hundreds.
  */
 export function getEditedReportWorkspace() {
-  return undefined
+  return { semesters, students, projects, partners, teams, choices }
 }
