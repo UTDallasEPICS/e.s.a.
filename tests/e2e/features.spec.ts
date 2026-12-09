@@ -109,6 +109,45 @@ test('finalize summary counts the board', async ({ board, page }) => {
   const body = await res.json()
   expect(body.totals.students).toBe(studentNames.length)
   expect(body.totals.placed).toBe((await board.placements()).length)
+
+  // Each check names who it is about and which teams to open, so Finalize can link to the fix.
+  type Item = { label: string; note: string; teamIds?: string[] }
+  const check = (id: string) =>
+    body.checks.find((c: { id: string }) => c.id === id) as { status: string; items: Item[] }
+  expect(check('placed').status).toBe('pass')
+  expect(check('sizes').status).toBe('pass')
+  expect(check('upperclass').status).toBe('pass')
+  // Jo is on a project they never picked; Ned is on their 4th pick.
+  const top3 = check('top3')
+  expect(top3.status).toBe('warn')
+  expect(top3.items.map((i) => i.label).sort()).toEqual(['Jo Unpicked', 'Ned Mid'])
+  // "Compare teams" opens their team and the one they wanted.
+  expect(top3.items.find((i) => i.label === 'Jo Unpicked')?.teamIds).toEqual([
+    teamId('short'),
+    teamId('open'),
+  ])
+  const noBid = check('nobid')
+  expect(noBid.status).toBe('warn')
+  expect(noBid.items).toEqual([
+    expect.objectContaining({ label: 'Fay Nobid', teamIds: [teamId('long')] }),
+  ])
+  // Mentors are assigned later, so they never count as a warning.
+  expect(check('mentors').status).toBe('info')
+  // The old "saved / locked / final" checks are gone: Make final does all three.
+  expect(body.checks.map((c: { id: string }) => c.id)).not.toContain('locked')
+})
+
+test('Finalize: Compare teams opens both teams on the Workbench', async ({ board, page }) => {
+  await page.goto(`/team-formation?semester=${SEMESTER}&step=finalize&day=wednesday`)
+  const card = page.locator('[data-check="top3"]')
+  await card.getByText('Jo Unpicked').waitFor()
+  await card
+    .locator('li', { hasText: 'Jo Unpicked' })
+    .getByRole('button', { name: 'Compare teams' })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`step=teams.*bench=${teamId('short')},${teamId('open')}`))
+  await expect(board.group('short')).toBeVisible()
+  await expect(board.group('open')).toBeVisible()
 })
 
 test('records: add, edit and delete a partner, project and student', async ({

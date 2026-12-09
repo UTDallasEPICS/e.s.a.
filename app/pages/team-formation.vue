@@ -1023,6 +1023,11 @@
     const version = versionList.value?.versions.find((v) => v.matchesBoard)
     if (version) await setFinal(version, true)
   }
+  // Finalize's "Show" / "Open teams": go back to Manage Teams with just those teams on the Workbench.
+  function openTeamsFromFinalize(teamIds: string[]) {
+    workbenchTeamIds.value = teamIds
+    activeSection.value = MANAGE_STEP
+  }
   async function undoFinalBoard() {
     const version = versionList.value?.versions.find((v) => v.isFinal && v.matchesBoard)
     if (version) await setFinal(version, false)
@@ -4244,6 +4249,7 @@
       @undo-final="undoFinalBoard"
       @export-teams="exportTeams(meetingDay)"
       @go-manage="activeSection = MANAGE_STEP"
+      @open-teams="openTeamsFromFinalize"
     />
 
   </UContainer>
