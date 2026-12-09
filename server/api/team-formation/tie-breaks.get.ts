@@ -10,8 +10,8 @@
  *   2. 3200 before 2200,
  *   3. has done 3200 before,
  *   4. more semesters in EPICS,
- *   5. better skill fit (local TF-IDF of the student's skills vs the project's skills).
- * With `skillProvider=gemini` (and a key on the server) the skill-fit column shows Gemini's 0-1
+ *   5. better skill fit (local TF-IDF of the student's skills vs the project's description).
+ * With `skillProvider=jev` or `gemini` (and a key on the server) the column shows model 0-1
  * score for contested projects, the same numbers the solver uses; otherwise the local TF-IDF.
  * `placedHere` says where the board actually has them, which is what the solver decided.
  * Also returns students who are not on any team yet.
@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
 
   const fit = tfidfScores(
     Object.fromEntries(students.map((s) => [s.id, s.Enrollments[0]?.skills ?? ''])),
-    Object.fromEntries(teams.map((t) => [t.projectId, t.Project.skills ?? '']))
+    Object.fromEntries(teams.map((t) => [t.projectId, t.Project.description ?? '']))
   )
 
   interface Candidate {
@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
     prior3200Semesters: number
     priorSemesters: number
     skills: string
-    skillFit: number | null // null when the student or the project has no skills text
+    skillFit: number | null // null when the student or the project has no input text
     placedHere: boolean
     placedAt: string | null
     locked: boolean
@@ -103,21 +103,21 @@ export default defineEventHandler(async (event) => {
         name,
         className,
         topChoice: choices[0] ? projectById.get(choices[0].projectId)!.name : null,
-        hasBid: choices.length > 0,
+        hasBid: !e.noBid && s.Choices.length > 0,
         skills: e.skills ?? '',
       })
     }
 
-    choices.slice(0, topN).forEach((c, i) => {
+    choices.filter((c) => c.rank <= topN).forEach((c) => {
       const project = projectById.get(c.projectId)!
-      const hasText = !!(e.skills ?? '').trim() && !!(project.skills ?? '').trim()
+      const hasText = !!(e.skills ?? '').trim() && !!(project.description ?? '').trim()
       const experience = prior.get(s.id)
       const list = wantingByProject.get(c.projectId) ?? []
       list.push({
         studentId: s.id,
         name,
         className,
-        position: i + 1,
+        position: c.rank,
         prior3200Semesters: experience?.prior3200Semesters ?? 0,
         priorSemesters: experience?.priorSemesters ?? 0,
         skills: e.skills ?? '',
@@ -131,21 +131,23 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Ask Gemini only for projects that are actually contested here, and only if asked to.
-  let skillSource: 'tfidf' | 'gemini' = 'tfidf'
+  const modelScored = new Set<string>()
+
+  // Ask the selected provider only for projects that are actually contested here, and only if asked to.
+  let skillSource: 'tfidf' | 'jev' | 'gemini' = 'tfidf'
   let skillNote: string | null = null
-  if (provider === 'gemini') {
+  if (provider !== 'tfidf') {
     const {scores, stats} = await computeSkillScoresDetailed(
-      'gemini',
+      provider,
       students.map((s) => ({
         id: s.id,
         skills: s.Enrollments[0]?.skills ?? '',
-        choices: s.Choices.slice()
+        choices: s.Choices.filter((c) => c.rank <= topN)
           .sort((a, b) => a.rank - b.rank)
           .map((c) => projectById.get(c.projectId)?.name)
           .filter((n): n is string => !!n),
       })),
-      teams.map((t) => ({name: t.Project.name, skills: t.Project.skills ?? ''})),
+      teams.map((t) => ({name: t.Project.name, description: t.Project.description ?? ''})),
       maxTeamSize,
       topN
     )
@@ -153,12 +155,15 @@ export default defineEventHandler(async (event) => {
       const name = projectById.get(projectId)!.name
       for (const c of list) {
         const g = scores[c.studentId]?.[name]
-        if (g !== undefined) c.skillFit = g
+        if (g !== undefined) {
+          c.skillFit = g
+          modelScored.add(`${c.studentId}|${name}`)
+        }
       }
     }
     skillSource = stats.provider
     if (stats.projectsFellBack.length || stats.error) {
-      skillNote = `Gemini could not score ${stats.projectsFellBack.length || 'some'} project(s); those show the local score.${stats.error ? ` (${stats.error})` : ''}`
+      skillNote = `${provider === 'jev' ? 'JEV' : 'Gemini'} could not score ${stats.projectsFellBack.length || 'some'} project(s); those show the local score.${stats.error ? ` (${stats.error})` : ''}`
     }
   }
 
@@ -191,7 +196,8 @@ export default defineEventHandler(async (event) => {
       return {
         projectId,
         projectName: project.name,
-        projectSkills: project.skills ?? '',
+        projectDescription: project.description ?? '',
+        skillMethod: list.some((c) => modelScored.has(`${c.studentId}|${project.name}`)) ? provider : 'tfidf',
         seats: maxTeamSize,
         wanting: sorted,
       }

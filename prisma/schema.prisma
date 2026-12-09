@@ -105,8 +105,8 @@ model Project {
   type        ProjectType
   status      ProjectStatus
   repoURL     String
-  // Comma separated skills the project needs, e.g. "Python, React, SQL". Reviewed by hand;
-  // used only to break ties between students who want the same project.
+  // Explicit skills imported from project briefs or reviewed manually. Team scoring
+  // uses Project.description, which includes the requested skills on PDF imports.
   skills      String        @default("")
   partnerId   String
   createdAt   DateTime      @default(now())

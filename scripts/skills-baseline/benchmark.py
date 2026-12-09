@@ -79,7 +79,7 @@ def main():
     parser.add_argument('input', type=Path)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--methods', nargs='+', default=['tfidf', 'coverage', 'jaccard', 'char-tfidf'],
-                        choices=['tfidf', 'coverage', 'jaccard', 'char-tfidf', *MODELS, 'gemini', 'jev'])
+                        choices=['tfidf', 'coverage', 'jaccard', 'char-tfidf', *MODELS, 'gemini', 'jev', 'haiku'])
     parser.add_argument('--model-paths', type=Path, help='JSON mapping model aliases to local model directories')
     parser.add_argument('--replay', type=Path, help='Saved API responses JSON; no live API support')
     args = parser.parse_args()

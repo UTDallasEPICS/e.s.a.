@@ -86,7 +86,7 @@ export interface BidValidationResult {
 
 const REQUIRED_COLUMN_GROUPS: { label: string; keys: string[] }[] = [
   { label: 'Student Name', keys: NAME_KEYS },
-  { label: 'SSO ID', keys: NETID_KEYS },
+  // SSO ID is optional: the server reuses email identity or creates a stable stand-in ID.
   { label: 'Classification', keys: CLASSIFICATION_KEYS },
   { label: 'Enrollment', keys: ENROLLMENT_KEYS },
   { label: 'School and Major', keys: MAJOR_KEYS },

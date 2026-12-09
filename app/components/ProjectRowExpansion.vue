@@ -131,10 +131,11 @@
 
 <template>
   <div class="space-y-4 p-3">
-    <UFormField label="Description">
+    <UFormField label="Description" description="Describe what students will build, the technical tasks, and any known technologies or equipment. Used to match student skills during team formation.">
       <UTextarea
         :model-value="descriptionValue()"
-        :rows="3"
+        :rows="5"
+        placeholder="For example: Build a web dashboard using React and a SQL database, including charts and data import."
         class="w-full"
         :disabled="disabled || saving"
         :highlight="staging.fields.isEdited(rowId, 'description')"

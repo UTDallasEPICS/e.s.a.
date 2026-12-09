@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process'
 import {tfidfScores} from '../../server/utils/skillFit.ts'
 
 const students = {s1: 'Python, React, SQL', s2: 'C++, C#, Node.js', s3: '', s4: 'Welding, CAD, python'}
-const projects = {pA: 'Python, SQL, Flask', pB: 'C#, .NET, Node.js', pC: ''}
+const projects = {pA: 'Build a Python service using SQL and Flask.', pB: 'Develop a C# and .NET service with Node.js integrations.', pC: ''}
 
 const py = `
 import json, sys
