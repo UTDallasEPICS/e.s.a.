@@ -7,3 +7,16 @@ README.md
 dockerfile
 .dockerignore
 prisma/generated
+uploads/
+# Local student data: never bake it into an image
+dev.db*
+data/
+app/components/verified-data.json
+app/components/fall2026.json
+.env.*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+local-data
+public/images

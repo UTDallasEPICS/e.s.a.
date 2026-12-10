@@ -75,7 +75,8 @@ const listVersions = async (
 }
 
 // Freezes the board as the working version number. Skips it (returns null) when
-// no students are placed, or when the board is exactly the latest saved copy, so
+// no students are placed, or when the board is exactly any saved copy (a final
+// one counts with everyone locked), so switching between versions or
 // regenerating twice in a row doesn't stack up identical versions.
 const saveVersion = async (
   semesterId: string,
@@ -85,11 +86,17 @@ const saveVersion = async (
   const placements = await currentPlacements(await teamIdsFor(semesterId, meetingDay))
   if (!placements.length) return null
   const memberships = JSON.stringify(placements)
-  const latest = await prisma.teamVersion.findFirst({
+  const saved = await prisma.teamVersion.findMany({
     where: { semesterId, meetingDay },
     orderBy: { number: 'desc' },
   })
-  if (latest?.memberships === memberships) return null
+  const alreadySaved = saved.some(
+    (v) =>
+      v.memberships === memberships ||
+      (v.isFinal && JSON.stringify(allLocked(JSON.parse(v.memberships))) === memberships)
+  )
+  if (alreadySaved) return null
+  const latest = saved[0]
   const v = await prisma.teamVersion.create({
     data: { semesterId, meetingDay, number: (latest?.number ?? 0) + 1, note, memberships },
   })
@@ -102,6 +109,14 @@ const saveVersion = async (
     matchesBoard: true,
     isFinal: false,
   }
+}
+
+// Where a saved version had each student, by student id. Null when it's gone.
+const getPlacements = async (id: string): Promise<Record<string, string> | null> => {
+  const version = await prisma.teamVersion.findUnique({ where: { id } })
+  if (!version) return null
+  const placements: Placement[] = JSON.parse(version.memberships)
+  return Object.fromEntries(placements.map((p) => [p.studentId, p.teamId]))
 }
 
 // Staff can describe a version in their own words ("Mentor approved"); this
@@ -142,16 +157,19 @@ const putOnBoard = async (
   ])
 }
 
-// Puts a saved version back on the board, saving the board first. Teams or
+// Puts a saved version back on the board. saveFirst keeps the board's unsaved
+// changes as a version first; staff pick "throw them away" to skip it. Teams or
 // students deleted since the version was saved are skipped.
-const restoreVersion = async (id: string): Promise<void> => {
+const restoreVersion = async (id: string, saveFirst = true): Promise<void> => {
   const version = await prisma.teamVersion.findUnique({ where: { id } })
   if (!version) throw new Error('Version not found.')
-  await saveVersion(
-    version.semesterId,
-    version.meetingDay,
-    `Before going back to Version ${version.number}`
-  )
+  if (saveFirst) {
+    await saveVersion(
+      version.semesterId,
+      version.meetingDay,
+      `Before going back to Version ${version.number}`
+    )
+  }
   await putOnBoard(version)
 }
 
@@ -191,6 +209,7 @@ const unmarkFinal = async (id: string): Promise<void> => {
 
 export default {
   listVersions,
+  getPlacements,
   saveVersion,
   restoreVersion,
   markFinal,

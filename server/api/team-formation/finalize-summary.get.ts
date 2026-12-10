@@ -1,15 +1,23 @@
 /**
  * GET /api/team-formation/finalize-summary?semesterId=&day=WEDNESDAY|THURSDAY&minTeamSize=4&maxTeamSize=6&min3200=1
  *
- * Everything the Finalize step shows for one day, in one read-only call: a readiness checklist,
- * how well students did on their picks, one row per team, and the students staff should look at
- * before signing off. Nothing is written. Same rules as the board's own warnings (team size,
- * 3200 coverage, "not top 3"), so this page never disagrees with the Manage Teams cards.
+ * Everything the Finalize step needs for one day, in one read-only call: the sign-off checklist
+ * (each check lists the students or teams it is about, with the team to open on the Workbench),
+ * a few totals for the banner, and one row per team for the summary CSV. Nothing is written. Same
+ * rules as the board's own warnings (team size, 3200 coverage, "not top 3"), so this page never
+ * disagrees with the Manage Teams cards.
  */
 import {prisma} from '#server/utils/prisma'
 
 type MeetingDay = 'WEDNESDAY' | 'THURSDAY'
-type CheckStatus = 'pass' | 'warn' | 'fail'
+// fail: fix before making it final. warn: worth a look. info: for later, not part of sign-off.
+type CheckStatus = 'pass' | 'warn' | 'fail' | 'info'
+interface CheckItem {
+  label: string
+  note: string
+  /** Teams to open on the Workbench: the student's team, then the one they wanted. */
+  teamIds?: string[]
+}
 
 const CLASS_LABEL: Record<string, string> = {EPCS_3200: '3200', EPCS_2200: '2200'}
 
@@ -42,6 +50,7 @@ export default defineEventHandler(async (event) => {
     studentById.get(studentId)?.Choices.find((c) => c.projectId === projectId)?.rank ?? null
   const isNoBid = (id: string) =>
     !!studentById.get(id)?.Enrollments[0]?.noBid
+  const genderOf = (id: string) => studentById.get(id)?.Enrollments[0]?.gender
 
   // ── Placement outcomes ──────────────────────────────────────────────────────
   const placedProjectByStudent = new Map<string, {teamId: string; projectId: string; projectName: string}>()
@@ -59,11 +68,15 @@ export default defineEventHandler(async (event) => {
     name: string
     className: string
     placedAt: string
+    teamId: string
     pickLabel: string
     firstChoice: string | null
+    firstChoiceTeamId: string | null
   }[] = []
+  const noBidPlaced: {studentId: string; name: string; major: string; placedAt: string; teamId: string}[] = []
   const unplaced: {studentId: string; name: string; className: string; firstChoice: string | null; hasBid: boolean}[] = []
   const projectNameById = new Map(teams.map((t) => [t.projectId, t.Project.name] as const))
+  const teamIdByProject = new Map(teams.map((t) => [t.projectId, t.id] as const))
 
   for (const s of students) {
     const sorted = s.Choices.slice().sort((a, b) => a.rank - b.rank)
@@ -75,6 +88,13 @@ export default defineEventHandler(async (event) => {
     }
     if (isNoBid(s.id)) {
       dist.noBid++
+      noBidPlaced.push({
+        studentId: s.id,
+        name: nameOf(s),
+        major: s.Enrollments[0]?.major ?? '',
+        placedAt: placed.projectName,
+        teamId: placed.teamId,
+      })
       continue
     }
     const rank = rankOf(s.id, placed.projectId)
@@ -88,8 +108,10 @@ export default defineEventHandler(async (event) => {
         name: nameOf(s),
         className: classOf(s.id),
         placedAt: placed.projectName,
+        teamId: placed.teamId,
         pickLabel: rank ? `their #${rank} pick` : 'not one of their picks',
         firstChoice,
+        firstChoiceTeamId: sorted[0] ? (teamIdByProject.get(sorted[0].projectId) ?? null) : null,
       })
     }
   }
@@ -110,6 +132,8 @@ export default defineEventHandler(async (event) => {
         return !!r && r <= 3
       }).length
       const firstPicks = members.filter((m) => !isNoBid(m.studentId) && rankOf(m.studentId, t.projectId) === 1).length
+      const women = members.filter((m) => genderOf(m.studentId) === 'FEMALE').length
+      const men = members.filter((m) => genderOf(m.studentId) === 'MALE').length
       const warnings: string[] = []
       if (members.length) {
         if (members.length < minTeamSize) warnings.push(`Too small (${members.length}, needs ${minTeamSize})`)
@@ -127,6 +151,8 @@ export default defineEventHandler(async (event) => {
         firstPicks,
         gotTop3,
         locked: members.length > 0 && members.every((m) => m.locked),
+        women,
+        men,
         warnings,
       }
     })
@@ -136,57 +162,106 @@ export default defineEventHandler(async (event) => {
   const sizeProblems = activeTeams.filter((t) => t.size < minTeamSize || t.size > maxTeamSize)
   const no3200 = activeTeams.filter((t) => t.count3200 < min3200)
   const noMentor = activeTeams.filter((t) => !t.mentors.length)
-  const unlockedTeams = activeTeams.filter((t) => !t.locked)
+  // A team of 3+ where one student is the only woman or the only man. The solver tries to avoid
+  // this, but a manual move can bring it back.
+  const aloneByGender = activeTeams.filter((t) => t.size >= 3 && (t.women === 1 || t.men === 1))
 
-  const check = (id: string, label: string, status: CheckStatus, detail: string) => ({id, label, status, detail})
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const check = (id: string, label: string, status: CheckStatus, detail: string, items: CheckItem[] = []) => ({
+    id,
+    label,
+    status,
+    detail,
+    items,
+  })
   const checks = [
     check(
       'placed',
       'Every student has a team',
       unplaced.length ? 'fail' : 'pass',
       unplaced.length
-        ? `${unplaced.length} student${unplaced.length === 1 ? ' is' : 's are'} not on a team.`
-        : `All ${students.length} students are placed.`
+        ? `${plural(unplaced.length, 'student is', 'students are')} not on a team. Place them in Manage Teams.`
+        : `All ${students.length} students are placed.`,
+      unplaced.map((u) => ({
+        label: u.name,
+        note: `${u.className} · ${u.firstChoice ? `wanted ${u.firstChoice}` : u.hasBid ? 'no usable pick' : 'no bid'}`,
+      }))
     ),
     check(
       'sizes',
-      `Team sizes are ${minTeamSize} to ${maxTeamSize}`,
+      `Every team has ${minTeamSize} to ${maxTeamSize} students`,
       sizeProblems.length ? 'fail' : 'pass',
       sizeProblems.length
-        ? `${sizeProblems.length} team${sizeProblems.length === 1 ? '' : 's'} outside the range: ${sizeProblems.map((t) => t.projectName).slice(0, 3).join(', ')}${sizeProblems.length > 3 ? '…' : ''}.`
-        : 'Every team is within the range.'
+        ? `${plural(sizeProblems.length, 'team is', 'teams are')} outside the range.`
+        : 'Every team is within the range.',
+      sizeProblems.map((t) => ({
+        label: t.projectName,
+        note: t.size < minTeamSize ? `${t.size} students, needs ${minTeamSize - t.size} more` : `${t.size} students, ${t.size - maxTeamSize} too many`,
+        teamIds: [t.teamId],
+      }))
     ),
     check(
       'upperclass',
       min3200 ? `Every team has ${min3200 === 1 ? 'a' : min3200} 3200 student${min3200 === 1 ? '' : 's'}` : '3200 coverage',
       min3200 && no3200.length ? 'fail' : 'pass',
       min3200 && no3200.length
-        ? `${no3200.length} team${no3200.length === 1 ? '' : 's'} short on 3200s: ${no3200.map((t) => t.projectName).slice(0, 3).join(', ')}${no3200.length > 3 ? '…' : ''}.`
-        : 'Every team meets the 3200 rule.'
-    ),
-    check(
-      'mentors',
-      'Every team has a mentor',
-      noMentor.length ? 'warn' : 'pass',
-      noMentor.length
-        ? `${noMentor.length} team${noMentor.length === 1 ? ' has' : 's have'} no mentor yet. Mentors are assigned separately.`
-        : 'Every team has a mentor.'
+        ? `${plural(no3200.length, 'team is', 'teams are')} short on 3200 students.`
+        : 'Every team meets the 3200 rule.',
+      min3200
+        ? no3200.map((t) => ({
+            label: t.projectName,
+            note: t.count3200 ? `${t.count3200} of ${min3200} needed` : 'no 3200 student',
+            teamIds: [t.teamId],
+          }))
+        : []
     ),
     check(
       'top3',
-      'Nearly everyone is on a top-3 pick',
-      dist.fourthOrLower === 0 ? 'pass' : pct(dist.fourthOrLower, bidders) > 10 ? 'warn' : 'pass',
-      dist.fourthOrLower === 0
-        ? 'Every student with a bid got one of their top three.'
-        : `${dist.fourthOrLower} student${dist.fourthOrLower === 1 ? '' : 's'} (${pct(dist.fourthOrLower, bidders)}%) are not on a top-3 pick. See the list below.`
+      'Students with a bid are on a top-3 pick',
+      attention.length ? 'warn' : 'pass',
+      attention.length
+        ? `${plural(attention.length, 'student is', 'students are')} on a 4th pick or lower (${pct(attention.length, bidders)}% of bidders). Check a swap can't do better.`
+        : 'Everyone with a bid got one of their top three.',
+      attention.map((a) => ({
+        label: a.name,
+        note: `on ${a.placedAt} (${a.pickLabel})${a.firstChoice ? ` · wanted ${a.firstChoice}` : ''}`,
+        teamIds: a.firstChoiceTeamId && a.firstChoiceTeamId !== a.teamId ? [a.teamId, a.firstChoiceTeamId] : [a.teamId],
+      }))
     ),
     check(
-      'locked',
-      'Teams are locked in',
-      unlockedTeams.length ? 'warn' : 'pass',
-      unlockedTeams.length
-        ? `${unlockedTeams.length} team${unlockedTeams.length === 1 ? ' is' : 's are'} not locked yet. Making the version final locks them all.`
-        : 'Every team is locked.'
+      'nobid',
+      'No-bid students fit where they were placed',
+      noBidPlaced.length ? 'warn' : 'pass',
+      noBidPlaced.length
+        ? `${plural(noBidPlaced.length, 'student', 'students')} didn't bid and ${noBidPlaced.length === 1 ? 'was' : 'were'} placed by major. Confirm each fits.`
+        : 'Every student submitted a bid.',
+      noBidPlaced.map((n) => ({
+        label: n.name,
+        note: `${n.major || 'no major'} · on ${n.placedAt}`,
+        teamIds: [n.teamId],
+      }))
+    ),
+    check(
+      'gender',
+      'No one is the only woman or only man on a team',
+      aloneByGender.length ? 'warn' : 'pass',
+      aloneByGender.length
+        ? `${plural(aloneByGender.length, 'team has', 'teams have')} one student on their own by gender.`
+        : 'No team leaves one student on their own by gender.',
+      aloneByGender.map((t) => ({
+        label: t.projectName,
+        note: t.women === 1 ? `1 woman, ${t.men} men` : `1 man, ${t.women} women`,
+        teamIds: [t.teamId],
+      }))
+    ),
+    check(
+      'mentors',
+      'Mentors',
+      noMentor.length ? 'info' : 'pass',
+      noMentor.length
+        ? `${plural(noMentor.length, 'team has', 'teams have')} no mentor yet. Mentors are assigned after teams are final, so this doesn't block anything.`
+        : 'Every team has a mentor.',
+      noMentor.map((t) => ({label: t.projectName, note: 'no mentor yet', teamIds: [t.teamId]}))
     ),
   ]
 

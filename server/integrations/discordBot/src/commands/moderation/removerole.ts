@@ -1,11 +1,25 @@
+/**
+ * Purpose
+ * Provide the removerole logic used by other parts of ESA.
+ *
+ * Inputs
+ * - Values passed by callers and any configuration or records imported here.
+ *
+ * Outputs
+ * - The values, types, or functions exported by this file.
+ *
+ * Pseudocode
+ * Load the dependencies → define the file’s rules or helpers → expose them for other files to use.
+ */
 import {
   Client,
   ChatInputCommandInteraction,
   ApplicationCommandOptionType,
   GuildMember,
   Role,
-} from "discord.js";
+} from 'discord.js'
 
+// Define removeRoleCommand for the steps below.
 const removeRoleCommand = {
   name: 'removerole',
   description: 'Removes a role from a user',
@@ -37,25 +51,33 @@ const removeRoleCommand = {
    * @param {ChatInputCommandInteraction} interaction
    */
   callback: async (client: Client, interaction: ChatInputCommandInteraction) => {
-    const targetUserId = interaction.options.get("target-user")?.value as string;
-    await interaction.deferReply();
+    // Define targetUserId for the steps below.
+    const targetUserId = interaction.options.get('target-user')?.value as string
+    await interaction.deferReply()
 
-    const targetUser = await interaction.guild?.members.fetch(targetUserId) as GuildMember;
-    const role = await interaction.options.getRole("role") as Role;
+    // Define targetUser for the steps below.
+    const targetUser = (await interaction.guild?.members.fetch(targetUserId)) as GuildMember
+    // Define role for the steps below.
+    const role = (await interaction.options.getRole('role')) as Role
 
+    // Check whether !targetUser || !role before running this branch.
     if (!targetUser || !role) {
-      interaction.editReply('User or role not found.');
-      return;
+      // Call interaction.editReply to run this step.
+      interaction.editReply('User or role not found.')
+      return
     }
 
     try {
-      await targetUser.roles.remove(role);
-      interaction.editReply(`Role ${role.name} removed from ${targetUser.user.tag}.`);
+      await targetUser.roles.remove(role)
+      // Call interaction.editReply to run this step.
+      interaction.editReply(`Role ${role.name} removed from ${targetUser.user.tag}.`)
     } catch (error) {
-      console.error(error);
-      interaction.editReply('Failed to remove role.');
+      // Call console.error to run this step.
+      console.error(error)
+      // Call interaction.editReply to run this step.
+      interaction.editReply('Failed to remove role.')
     }
   },
-};
+}
 
-export default removeRoleCommand;
+export default removeRoleCommand

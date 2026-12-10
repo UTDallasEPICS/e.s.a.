@@ -1,0 +1,555 @@
+{
+ "semesters": [
+  {
+   "id": "SP26",
+   "year": 2026,
+   "term": "Spring",
+   "label": "Spring 2026"
+  },
+  {
+   "id": "FA26",
+   "year": 2026,
+   "term": "Fall",
+   "label": "Fall 2026"
+  }
+ ],
+ "students": [
+  {
+   "id": "ST1",
+   "name": "Ana Full",
+   "email": "ana.full@example.com",
+   "netID": "abc100001",
+   "firstName": "Ana",
+   "lastName": "Full",
+   "gender": "F",
+   "major": "Computer Science",
+   "year": "2nd Year",
+   "class": "2nd Year",
+   "skills": [
+    "Web Development"
+   ],
+   "meetingDay": "Wednesday",
+   "courseEnrollment": "EPCS 3200",
+   "participationStatus": "Assigned",
+   "raceEthnicity": "Unknown",
+   "semesters": [
+    "FA26"
+   ],
+   "projects": [
+    "PR1"
+   ],
+   "isMentor": false,
+   "sourceSemester": "FA26",
+   "enrollmentDetails": {
+    "FA26": {
+     "gender": "F",
+     "major": "Computer Science",
+     "year": "2nd Year",
+     "class": "2nd Year",
+     "skills": [
+      "Web Development"
+     ],
+     "meetingDay": "Wednesday",
+     "courseEnrollment": "EPCS 3200",
+     "participationStatus": "Assigned"
+    }
+   }
+  },
+  {
+   "id": "ST2",
+   "name": "Bo Full",
+   "email": "bo.full@example.com",
+   "netID": "abc100002",
+   "firstName": "Bo",
+   "lastName": "Full",
+   "gender": "M",
+   "major": "Mechanical Engineering",
+   "year": "3rd Year",
+   "class": "3rd Year",
+   "skills": [
+    "Web Development"
+   ],
+   "meetingDay": "Wednesday",
+   "courseEnrollment": "EPCS 2200",
+   "participationStatus": "Assigned",
+   "raceEthnicity": "Unknown",
+   "semesters": [
+    "FA26"
+   ],
+   "projects": [
+    "PR1"
+   ],
+   "isMentor": false,
+   "sourceSemester": "FA26",
+   "enrollmentDetails": {
+    "FA26": {
+     "gender": "M",
+     "major": "Mechanical Engineering",
+     "year": "3rd Year",
+     "class": "3rd Year",
+     "skills": [
+      "Web Development"
+     ],
+     "meetingDay": "Wednesday",
+     "courseEnrollment": "EPCS 2200",
+     "participationStatus": "Assigned"
+    }
+   }
+  },
+  {
+   "id": "ST3",
+   "name": "Cy Small",
+   "email": "cy.small@example.com",
+   "netID": "abc100003",
+   "firstName": "Cy",
+   "lastName": "Small",
+   "gender": "Other",
+   "major": "Electrical Engineering",
+   "year": "1st Year",
+   "class": "1st Year",
+   "skills": [
+    "Web Development"
+   ],
+   "meetingDay": "Wednesday",
+   "courseEnrollment": "EPCS 2200",
+   "participationStatus": "Assigned",
+   "raceEthnicity": "Unknown",
+   "semesters": [
+    "FA26"
+   ],
+   "projects": [
+    "PR2"
+   ],
+   "isMentor": false,
+   "sourceSemester": "FA26",
+   "enrollmentDetails": {
+    "FA26": {
+     "gender": "Other",
+     "major": "Electrical Engineering",
+     "year": "1st Year",
+     "class": "1st Year",
+     "skills": [
+      "Web Development"
+     ],
+     "meetingDay": "Wednesday",
+     "courseEnrollment": "EPCS 2200",
+     "participationStatus": "Assigned"
+    }
+   }
+  },
+  {
+   "id": "ST4",
+   "name": "Di Mid",
+   "email": "di.mid@example.com",
+   "netID": "abc100004",
+   "firstName": "Di",
+   "lastName": "Mid",
+   "gender": "F",
+   "major": "Biomedical Engineering",
+   "year": "4th Year",
+   "class": "4th Year",
+   "skills": [
+    "Web Development"
+   ],
+   "meetingDay": "Wednesday",
+   "courseEnrollment": "EPCS 3200",
+   "participationStatus": "Assigned",
+   "raceEthnicity": "Unknown",
+   "semesters": [
+    "FA26"
+   ],
+   "projects": [
+    "PR2"
+   ],
+   "isMentor": false,
+   "sourceSemester": "FA26",
+   "enrollmentDetails": {
+    "FA26": {
+     "gender": "F",
+     "major": "Biomedical Engineering",
+     "year": "4th Year",
+     "class": "4th Year",
+     "skills": [
+      "Web Development"
+     ],
+     "meetingDay": "Wednesday",
+     "courseEnrollment": "EPCS 3200",
+     "participationStatus": "Assigned"
+    }
+   }
+  },
+  {
+   "id": "ST5",
+   "name": "Eli Pond",
+   "email": "eli.pond@example.com",
+   "netID": "abc100005",
+   "firstName": "Eli",
+   "lastName": "Pond",
+   "gender": "M",
+   "major": "Software Engineering",
+   "year": "2nd Year",
+   "class": "2nd Year",
+   "skills": [
+    "Web Development"
+   ],
+   "meetingDay": "Wednesday",
+   "courseEnrollment": "EPCS 2200",
+   "participationStatus": "Assigned",
+   "raceEthnicity": "Unknown",
+   "semesters": [
+    "FA26"
+   ],
+   "projects": [
+    "PR3"
+   ],
+   "isMentor": false,
+   "sourceSemester": "FA26",
+   "enrollmentDetails": {
+    "FA26": {
+     "gender": "M",
+     "major": "Software Engineering",
+     "year": "2nd Year",
+     "class": "2nd Year",
+     "skills": [
+      "Web Development"
+     ],
+     "meetingDay": "Wednesday",
+     "courseEnrollment": "EPCS 2200",
+     "participationStatus": "Assigned"
+    }
+   }
+  },
+  {
+   "id": "ST6",
+   "name": "Fay Pond",
+   "email": "fay.pond@example.com",
+   "netID": "abc100006",
+   "firstName": "Fay",
+   "lastName": "Pond",
+   "gender": "F",
+   "major": "Data Science",
+   "year": "3rd Year",
+   "class": "3rd Year",
+   "skills": [
+    "Web Development"
+   ],
+   "meetingDay": "Wednesday",
+   "courseEnrollment": "EPCS 2200",
+   "participationStatus": "Assigned",
+   "raceEthnicity": "Unknown",
+   "semesters": [
+    "FA26"
+   ],
+   "projects": [
+    "PR3"
+   ],
+   "isMentor": false,
+   "sourceSemester": "FA26",
+   "enrollmentDetails": {
+    "FA26": {
+     "gender": "F",
+     "major": "Data Science",
+     "year": "3rd Year",
+     "class": "3rd Year",
+     "skills": [
+      "Web Development"
+     ],
+     "meetingDay": "Wednesday",
+     "courseEnrollment": "EPCS 2200",
+     "participationStatus": "Assigned"
+    }
+   }
+  }
+ ],
+ "projects": [
+  {
+   "id": "PR1",
+   "projectNumber": 101,
+   "name": "Connected Rehabilitation, A Comprehensive Therapy Management and Scheduling Platform for Families",
+   "partnerId": "PA1",
+   "status": "In Progress",
+   "description": "Made-up project for the browser tests.",
+   "semesters": [
+    "SP26",
+    "FA26"
+   ],
+   "mentorName": "Mo Mentor",
+   "mentorEmail": "mo@example.com",
+   "semesterDetails": [
+    {
+     "semesterId": "SP26",
+     "status": "In Progress",
+     "contactName": "Pat Example",
+     "contactEmail": "pat@example.com",
+     "contactPhone": "555-0100",
+     "mentorName": "Mo Mentor",
+     "mentorEmail": "mo@example.com",
+     "statusNote": ""
+    },
+    {
+     "semesterId": "FA26",
+     "status": "In Progress",
+     "contactName": "Pat Example",
+     "contactEmail": "pat@example.com",
+     "contactPhone": "555-0100",
+     "mentorName": "Mo Mentor",
+     "mentorEmail": "mo@example.com",
+     "statusNote": ""
+    }
+   ],
+   "type": "SOFTWARE"
+  },
+  {
+   "id": "PR2",
+   "projectNumber": 102,
+   "name": "Interdisciplinary-Telecommunications-Infrastructure-Modernization",
+   "partnerId": "PA1",
+   "status": "New",
+   "description": "Made-up project for the browser tests.",
+   "semesters": [
+    "SP26",
+    "FA26"
+   ],
+   "mentorName": "Mo Mentor",
+   "mentorEmail": "mo@example.com",
+   "semesterDetails": [
+    {
+     "semesterId": "SP26",
+     "status": "New",
+     "contactName": "Pat Example",
+     "contactEmail": "pat@example.com",
+     "contactPhone": "555-0100",
+     "mentorName": "Mo Mentor",
+     "mentorEmail": "mo@example.com",
+     "statusNote": ""
+    },
+    {
+     "semesterId": "FA26",
+     "status": "New",
+     "contactName": "Pat Example",
+     "contactEmail": "pat@example.com",
+     "contactPhone": "555-0100",
+     "mentorName": "Mo Mentor",
+     "mentorEmail": "mo@example.com",
+     "statusNote": ""
+    }
+   ],
+   "type": "HARDWARE"
+  },
+  {
+   "id": "PR3",
+   "projectNumber": 103,
+   "name": "Pond",
+   "partnerId": "PA2",
+   "status": "Completed",
+   "description": "Made-up project for the browser tests.",
+   "semesters": [
+    "SP26",
+    "FA26"
+   ],
+   "mentorName": "Mo Mentor",
+   "mentorEmail": "mo@example.com",
+   "semesterDetails": [
+    {
+     "semesterId": "SP26",
+     "status": "Completed",
+     "contactName": "Pat Example",
+     "contactEmail": "pat@example.com",
+     "contactPhone": "555-0100",
+     "mentorName": "Mo Mentor",
+     "mentorEmail": "mo@example.com",
+     "statusNote": ""
+    },
+    {
+     "semesterId": "FA26",
+     "status": "Completed",
+     "contactName": "Pat Example",
+     "contactEmail": "pat@example.com",
+     "contactPhone": "555-0100",
+     "mentorName": "Mo Mentor",
+     "mentorEmail": "mo@example.com",
+     "statusNote": ""
+    }
+   ],
+   "type": "BOTH"
+  }
+ ],
+ "partners": [
+  {
+   "id": "PA1",
+   "name": "Made-Up Community Rehabilitation Partners of North Texas",
+   "contact": "Pat Example",
+   "email": "pat@example.com",
+   "phone": "555-0100",
+   "activeProjects": 2
+  },
+  {
+   "id": "PA2",
+   "name": "Pond Friends",
+   "contact": "Sam Sample",
+   "email": "sam@example.com",
+   "phone": "555-0101",
+   "activeProjects": 1
+  }
+ ],
+ "teams": [
+  {
+   "projectId": "PR1",
+   "semesterId": "FA26",
+   "studentIds": [
+    "ST1",
+    "ST2"
+   ],
+   "meetingDay": "Wednesday"
+  },
+  {
+   "projectId": "PR2",
+   "semesterId": "FA26",
+   "studentIds": [
+    "ST3",
+    "ST4"
+   ],
+   "meetingDay": "Wednesday"
+  },
+  {
+   "projectId": "PR3",
+   "semesterId": "FA26",
+   "studentIds": [
+    "ST5",
+    "ST6"
+   ],
+   "meetingDay": "Wednesday"
+  }
+ ],
+ "choices": [
+  {
+   "studentId": "ST1",
+   "projectId": "PR1",
+   "semesterId": "FA26",
+   "rank": 1
+  },
+  {
+   "studentId": "ST1",
+   "projectId": "PR2",
+   "semesterId": "FA26",
+   "rank": 2
+  },
+  {
+   "studentId": "ST1",
+   "projectId": "PR3",
+   "semesterId": "FA26",
+   "rank": 3
+  },
+  {
+   "studentId": "ST2",
+   "projectId": "PR1",
+   "semesterId": "FA26",
+   "rank": 1
+  },
+  {
+   "studentId": "ST2",
+   "projectId": "PR2",
+   "semesterId": "FA26",
+   "rank": 2
+  },
+  {
+   "studentId": "ST2",
+   "projectId": "PR3",
+   "semesterId": "FA26",
+   "rank": 3
+  },
+  {
+   "studentId": "ST3",
+   "projectId": "PR1",
+   "semesterId": "FA26",
+   "rank": 1
+  },
+  {
+   "studentId": "ST3",
+   "projectId": "PR2",
+   "semesterId": "FA26",
+   "rank": 2
+  },
+  {
+   "studentId": "ST3",
+   "projectId": "PR3",
+   "semesterId": "FA26",
+   "rank": 3
+  },
+  {
+   "studentId": "ST4",
+   "projectId": "PR1",
+   "semesterId": "FA26",
+   "rank": 1
+  },
+  {
+   "studentId": "ST4",
+   "projectId": "PR2",
+   "semesterId": "FA26",
+   "rank": 2
+  },
+  {
+   "studentId": "ST4",
+   "projectId": "PR3",
+   "semesterId": "FA26",
+   "rank": 3
+  },
+  {
+   "studentId": "ST5",
+   "projectId": "PR1",
+   "semesterId": "FA26",
+   "rank": 1
+  },
+  {
+   "studentId": "ST5",
+   "projectId": "PR2",
+   "semesterId": "FA26",
+   "rank": 2
+  },
+  {
+   "studentId": "ST5",
+   "projectId": "PR3",
+   "semesterId": "FA26",
+   "rank": 3
+  },
+  {
+   "studentId": "ST6",
+   "projectId": "PR1",
+   "semesterId": "FA26",
+   "rank": 1
+  },
+  {
+   "studentId": "ST6",
+   "projectId": "PR2",
+   "semesterId": "FA26",
+   "rank": 2
+  },
+  {
+   "studentId": "ST6",
+   "projectId": "PR3",
+   "semesterId": "FA26",
+   "rank": 3
+  }
+ ],
+ "demographics": [
+  {
+   "course": "EPCS 2200",
+   "period": "Fall 2026",
+   "gender": {
+    "Male": 2,
+    "Female": 2
+   },
+   "ethnicity": {
+    "Unknown": 4
+   }
+  }
+ ],
+ "source": {
+  "spring": [],
+  "fall": {
+   "archive": "",
+   "provenance": []
+  },
+  "crossSemesterMatching": {}
+ }
+}

@@ -1,26 +1,36 @@
 <script setup lang="ts">
   import { downloadCsv } from '~/utils/csvExport'
 
-  // Step 4. A read-only sign-off screen for one meeting day: is every student placed, are the teams
-  // the right size, how did students do on their picks, and what should staff look at before
-  // calling the teams final. Data comes from GET /api/team-formation/finalize-summary. The only
-  // things that change anything are the Make final / Not final buttons, and those go through the
-  // page's existing version logic (the events below), so nothing here can disagree with Manage Teams.
+  // Step 4. The sign-off for one meeting day. It doesn't repeat Manage Teams (the cards and the
+  // Workbench already show every team); it answers one question: what still needs a decision
+  // before these teams go out? Each check names the students or teams it is about, and "Show"
+  // opens that team on the Workbench. Data comes from GET /api/team-formation/finalize-summary.
+  // Make final / Not final go through the page's version logic (the events below), so nothing
+  // here can disagree with Manage Teams.
 
   type MeetingDay = 'WEDNESDAY' | 'THURSDAY'
-  type CheckStatus = 'pass' | 'warn' | 'fail'
+  type CheckStatus = 'pass' | 'warn' | 'fail' | 'info'
+  interface CheckItem {
+    label: string
+    note: string
+    /** The student's team, then (for someone off their picks) the team they wanted. */
+    teamIds?: string[]
+  }
+  interface Check {
+    id: string
+    label: string
+    status: CheckStatus
+    detail: string
+    items: CheckItem[]
+  }
 
   interface Summary {
     day: MeetingDay
-    minTeamSize: number
-    maxTeamSize: number
-    min3200: number
     totals: {
       students: number
       placed: number
       unplaced: number
       teams: number
-      projects: number
       avgTeamSize: number
       with3200: number
       mentored: number
@@ -36,7 +46,7 @@
       topTwoPct: number
       topThreePct: number
     }
-    checks: { id: string; label: string; status: CheckStatus; detail: string }[]
+    checks: Check[]
     teams: {
       teamId: string
       projectName: string
@@ -48,15 +58,6 @@
       gotTop3: number
       locked: boolean
       warnings: string[]
-    }[]
-    unplaced: { studentId: string; name: string; className: string; firstChoice: string | null; hasBid: boolean }[]
-    attention: {
-      studentId: string
-      name: string
-      className: string
-      placedAt: string
-      pickLabel: string
-      firstChoice: string | null
     }[]
   }
 
@@ -78,6 +79,7 @@
     'undo-final': []
     'export-teams': []
     'go-manage': []
+    'open-teams': [teamIds: string[]]
   }>()
 
   const toast = useToast()
@@ -99,71 +101,66 @@
 
   const loading = computed(() => status.value === 'pending' && !data.value)
 
-  // ── Readiness ────────────────────────────────────────────────────────────────
-  // The server's content checks plus two about the saved version, which the page owns.
-  const allChecks = computed(() => {
-    if (!data.value) return []
-    return [
-      ...data.value.checks,
-      {
-        id: 'saved',
-        label: 'Saved as a version',
-        status: (props.boardIsSaved ? 'pass' : 'warn') as CheckStatus,
-        detail: props.boardIsSaved
-          ? `The board is saved as Version ${props.boardVersion}.`
-          : `The board has changes that aren't saved. Making it final saves it as Version ${props.boardVersion}.`,
-      },
-      {
-        id: 'final',
-        label: 'Marked final',
-        status: (props.boardIsFinal ? 'pass' : 'warn') as CheckStatus,
-        detail: props.boardIsFinal
-          ? `Version ${props.boardVersion} is the final teams for ${dayLabel.value}.`
-          : 'Not final yet. Use Make final below when you are happy.',
-      },
-    ]
-  })
-  const failCount = computed(() => allChecks.value.filter((c) => c.status === 'fail').length)
-  const warnCount = computed(() => allChecks.value.filter((c) => c.status === 'warn').length)
-  const passCount = computed(() => allChecks.value.filter((c) => c.status === 'pass').length)
-  const progress = computed(() =>
-    allChecks.value.length ? Math.round((passCount.value / allChecks.value.length) * 100) : 0
-  )
+  // ── Checks, grouped by what they ask of staff ────────────────────────────────
+  const checks = computed(() => data.value?.checks ?? [])
+  const blockers = computed(() => checks.value.filter((c) => c.status === 'fail'))
+  const toReview = computed(() => checks.value.filter((c) => c.status === 'warn'))
+  const passed = computed(() => checks.value.filter((c) => c.status === 'pass'))
+  const later = computed(() => checks.value.filter((c) => c.status === 'info'))
+
+  // Each check shows its first few items; the rest open on request.
+  const SHOWN = 5
+  const expanded = ref<Record<string, boolean>>({})
+  watch(day, () => (expanded.value = {}))
+  const visibleItems = (c: Check) => (expanded.value[c.id] ? c.items : c.items.slice(0, SHOWN))
+  const teamIdsOf = (c: Check) => [...new Set(c.items.flatMap((i) => i.teamIds ?? []))]
+
+  // Things staff ticked off as reviewed on this screen. Not saved: it's a working list for
+  // the sign-off, and it starts fresh for the other day or after a reload.
+  const reviewed = ref<Record<string, boolean>>({})
+  watch(day, () => (reviewed.value = {}))
+  const openReviews = computed(() => toReview.value.filter((c) => !reviewed.value[c.id]).length)
 
   const banner = computed(() => {
-    if (props.boardIsFinal && !failCount.value)
+    const d = data.value
+    if (props.boardIsFinal && !blockers.value.length)
       return {
         tone: 'green',
         icon: 'i-heroicons-check-badge',
-        title: `Final: Version ${props.boardVersion}`,
-        text: `${dayLabel.value}'s teams are locked in and ready to export.`,
+        title: `${dayLabel.value} is final: Version ${props.boardVersion}`,
+        text: 'The teams are locked. Export them below, or use Not final to make changes.',
       }
-    if (failCount.value)
+    if (blockers.value.length)
       return {
         tone: 'red',
         icon: 'i-heroicons-exclamation-triangle',
-        title: `${failCount.value} thing${failCount.value === 1 ? '' : 's'} to fix first`,
-        text: 'Fix the red items in Manage Teams, then come back. You can still export a draft.',
+        title: `${blockers.value.length} ${blockers.value.length === 1 ? 'thing' : 'things'} to fix before this can be final`,
+        text: 'Use Show to open the team on the Workbench, fix it there, then come back.',
       }
     return {
       tone: 'amber',
       icon: 'i-heroicons-flag',
-      title: 'Ready to finalize',
-      text: warnCount.value
-        ? `No blockers. ${warnCount.value} item${warnCount.value === 1 ? '' : 's'} worth a look, then make it final.`
-        : 'Everything checks out. Make it final when you are ready.',
+      title: openReviews.value
+        ? `Ready once you've looked at ${openReviews.value} ${openReviews.value === 1 ? 'item' : 'items'}`
+        : 'Ready to make final',
+      text: d
+        ? openReviews.value
+          ? 'No blockers. Tick each item below once you have checked it, then make it final.'
+          : 'No blockers and nothing left to review.'
+        : '',
     }
   })
 
   const toneClasses: Record<string, string> = {
-    green: 'border-green-500/40 bg-green-500/10 text-green-600 dark:text-green-400',
-    amber: 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400',
-    red: 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400',
+    green: 'border-green-500/40 bg-green-500/10 text-success',
+    amber: 'border-amber-500/40 bg-amber-500/10 text-warning',
+    red: 'border-red-500/40 bg-red-500/10 text-error',
   }
   const statusIcon: Record<CheckStatus, { name: string; cls: string }> = {
-    pass: { name: 'i-heroicons-check-circle', cls: 'text-green-500' },
-    warn: { name: 'i-heroicons-exclamation-circle', cls: 'text-amber-500' },
-    fail: { name: 'i-heroicons-x-circle', cls: 'text-red-500' },
+    pass: { name: 'i-heroicons-check-circle', cls: 'text-success' },
+    warn: { name: 'i-heroicons-exclamation-circle', cls: 'text-warning' },
+    fail: { name: 'i-heroicons-x-circle', cls: 'text-error' },
+    info: { name: 'i-heroicons-information-circle', cls: 'text-dimmed' },
   }
 
   // ── Pick distribution bar ────────────────────────────────────────────────────
@@ -186,17 +183,6 @@
     ]
   })
 
-  // ── Team table ───────────────────────────────────────────────────────────────
-  const teamFilter = ref<'all' | 'attention'>('all')
-  const shownTeams = computed(() => {
-    const teams = (data.value?.teams ?? []).filter((t) => t.size > 0)
-    return teamFilter.value === 'attention' ? teams.filter((t) => t.warnings.length) : teams
-  })
-  const teamsWithWarnings = computed(
-    () => (data.value?.teams ?? []).filter((t) => t.size > 0 && t.warnings.length).length
-  )
-  const emptyProjects = computed(() => (data.value?.teams ?? []).filter((t) => t.size === 0).length)
-
   // ── Exports ──────────────────────────────────────────────────────────────────
   function summaryText() {
     const d = data.value
@@ -204,15 +190,16 @@
     const lines = [
       `${props.semesterName} · ${dayLabel.value} teams · Version ${props.boardVersion}${props.boardIsFinal ? ' (final)' : ' (draft)'}`,
       '',
-      `${d.totals.placed} of ${d.totals.students} students placed on ${d.totals.teams} teams (average ${d.totals.avgTeamSize} per team).`,
+      `${d.totals.placed} of ${d.totals.students} students placed on ${d.totals.teams} teams.`,
       `${d.distribution.topThreePct}% of students with a bid got one of their top three picks (${d.distribution.firstPct}% got their first).`,
       `${d.totals.with3200} of ${d.totals.teams} teams have a 3200 student; ${d.totals.mentored} have a mentor.`,
+      '',
+      'Checks:',
     ]
-    if (d.totals.unplaced) lines.push(`${d.totals.unplaced} student(s) are not on a team yet.`)
-    if (d.attention.length) lines.push(`${d.attention.length} student(s) are not on a top-3 pick.`)
-    lines.push('', 'Checks:')
-    for (const c of allChecks.value) {
-      lines.push(`${c.status === 'pass' ? '[x]' : c.status === 'warn' ? '[~]' : '[ ]'} ${c.label}: ${c.detail}`)
+    for (const c of checks.value) {
+      const mark = c.status === 'pass' ? '[x]' : c.status === 'fail' ? '[ ]' : '[~]'
+      lines.push(`${mark} ${c.label}: ${c.detail}`)
+      for (const i of c.items) lines.push(`    - ${i.label}: ${i.note}`)
     }
     return lines.join('\n')
   }
@@ -254,13 +241,13 @@
 </script>
 
 <template>
-  <section class="space-y-6">
+  <section class="space-y-5">
     <!-- Title + day switch -->
     <div class="flex flex-wrap items-center gap-3">
       <h2 class="flex items-center gap-1.5 text-lg font-semibold">
         4. Finalize
         <InfoTip
-          text="A last check before the teams go out: who is placed, how teams look, and how students did on their picks. Nothing here changes a team except Make final."
+          text="The sign-off before teams go out: what must be fixed, what is worth a second look, and what already checks out. Nothing here changes a team except Make final."
         />
       </h2>
       <span class="text-sm text-gray-500">{{ semesterName }}</span>
@@ -282,7 +269,7 @@
     </div>
 
     <div v-if="loading" class="py-16 text-center text-sm text-gray-500">Reading the board…</div>
-    <div v-else-if="error" class="rounded-lg border border-red-500/40 p-4 text-sm text-red-500">
+    <div v-else-if="error" class="rounded-lg border border-red-500/40 p-4 text-sm text-error">
       {{ error.data?.message ?? error.message ?? 'Could not load the summary.' }}
     </div>
     <div
@@ -293,46 +280,37 @@
     </div>
 
     <template v-else-if="data">
-      <!-- Status banner -->
+      <!-- Where things stand -->
       <div :class="['flex flex-wrap items-center gap-4 rounded-xl border p-5', toneClasses[banner.tone]]">
         <UIcon :name="banner.icon" class="size-10 shrink-0" />
         <div class="min-w-0 flex-1">
           <p class="text-lg font-semibold leading-tight">{{ banner.title }}</p>
           <p class="text-sm opacity-90">{{ banner.text }}</p>
         </div>
-        <div class="w-full sm:w-56">
-          <div class="mb-1 flex justify-between text-xs font-medium">
-            <span>{{ passCount }} of {{ allChecks.length }} checks passed</span>
-            <span>{{ progress }}%</span>
-          </div>
-          <div class="h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
-            <div class="h-full rounded-full bg-current transition-all duration-500" :style="{ width: `${progress}%` }" />
-          </div>
-        </div>
       </div>
 
       <!-- Headline numbers -->
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
           <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Students placed</p>
           <p class="mt-1 text-3xl font-bold">
-            {{ data.totals.placed }}<span class="text-lg font-normal text-gray-400"> / {{ data.totals.students }}</span>
+            {{ data.totals.placed }}<span class="text-lg font-normal text-dimmed"> / {{ data.totals.students }}</span>
           </p>
           <p class="text-xs text-gray-500">
             {{ data.totals.unplaced ? `${data.totals.unplaced} without a team` : 'everyone has a team' }}
           </p>
         </div>
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
           <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Got a top-3 pick</p>
           <p class="mt-1 text-3xl font-bold">{{ data.distribution.topThreePct }}%</p>
           <p class="text-xs text-gray-500">of {{ data.distribution.bidders }} students who bid</p>
         </div>
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
           <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Got their 1st pick</p>
           <p class="mt-1 text-3xl font-bold">{{ data.distribution.firstPct }}%</p>
           <p class="text-xs text-gray-500">{{ data.distribution.topTwoPct }}% got a top-2 pick</p>
         </div>
-        <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+        <div class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
           <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Teams</p>
           <p class="mt-1 text-3xl font-bold">{{ data.totals.teams }}</p>
           <p class="text-xs text-gray-500">
@@ -341,169 +319,151 @@
         </div>
       </div>
 
-      <div class="grid gap-6 lg:grid-cols-2">
-        <!-- Checklist -->
-        <div class="rounded-xl border border-gray-200 dark:border-gray-800">
-          <h3 class="border-b border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-800">Readiness checklist</h3>
-          <ul class="divide-y divide-gray-200 dark:divide-gray-800">
-            <li v-for="c in allChecks" :key="c.id" class="flex items-start gap-3 px-4 py-3">
-              <UIcon :name="statusIcon[c.status].name" :class="['mt-0.5 size-5 shrink-0', statusIcon[c.status].cls]" />
-              <div class="min-w-0">
-                <p class="text-sm font-medium">{{ c.label }}</p>
-                <p class="text-xs text-gray-500">{{ c.detail }}</p>
-              </div>
-            </li>
-          </ul>
-        </div>
-
-        <!-- Pick distribution -->
-        <div class="rounded-xl border border-gray-200 dark:border-gray-800">
-          <h3 class="border-b border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-800">
-            How students did on their picks
-          </h3>
-          <div class="space-y-4 p-4">
-            <div class="flex h-6 w-full overflow-hidden rounded-md bg-gray-100 dark:bg-gray-800" role="img"
-              :aria-label="segments.map((s) => `${s.label}: ${s.n}`).join(', ')">
-              <div
-                v-for="s in segments"
-                :key="s.label"
-                :class="[s.cls, 'h-full transition-all duration-500']"
-                :style="{ width: `${s.width}%` }"
-                :title="`${s.label}: ${s.n}`"
-              />
-            </div>
-            <ul class="space-y-2 text-sm">
-              <li v-for="s in segments" :key="s.label" class="flex items-center gap-2">
-                <span :class="['size-3 rounded-sm', s.cls]" />
-                <span class="flex-1">{{ s.label }}</span>
-                <span class="font-medium tabular-nums">{{ s.n }}</span>
-                <span class="w-12 text-right text-xs tabular-nums text-gray-500">
-                  {{ Math.round(s.width) }}%
-                </span>
-              </li>
-            </ul>
-            <p class="text-xs text-gray-500">
-              "No bid" students didn't submit picks and were placed by the importer, so they aren't counted
-              in the percentages above.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Teams table -->
-      <div class="rounded-xl border border-gray-200 dark:border-gray-800">
-        <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
-          <h3 class="me-auto text-sm font-semibold">
-            Teams
-            <span class="font-normal text-gray-500">· {{ data.totals.teams }}</span>
-          </h3>
-          <UButton
-            :label="`All (${data.totals.teams})`"
-            size="xs"
-            :color="teamFilter === 'all' ? 'primary' : 'neutral'"
-            :variant="teamFilter === 'all' ? 'solid' : 'soft'"
-            class="print:hidden"
-            @click="teamFilter = 'all'"
-          />
-          <UButton
-            :label="`Needs a look (${teamsWithWarnings})`"
-            size="xs"
-            :color="teamFilter === 'attention' ? 'primary' : 'neutral'"
-            :variant="teamFilter === 'attention' ? 'solid' : 'soft'"
-            class="print:hidden"
-            @click="teamFilter = 'attention'"
+      <!-- How students did on their picks -->
+      <div class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
+        <h3 class="mb-3 text-sm font-semibold">How students did on their picks</h3>
+        <div
+          class="flex h-6 w-full overflow-hidden rounded-md bg-gray-100 dark:bg-gray-800"
+          role="img"
+          :aria-label="segments.map((seg) => `${seg.label}: ${seg.n}`).join(', ')"
+        >
+          <div
+            v-for="seg in segments"
+            :key="seg.label"
+            :class="[seg.cls, 'h-full transition-all duration-500']"
+            :style="{ width: `${seg.width}%` }"
+            :title="`${seg.label}: ${seg.n}`"
           />
         </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="text-xs uppercase tracking-wide text-gray-500">
-              <tr>
-                <th class="px-4 py-2">Project</th>
-                <th class="px-2 py-2 text-center">Students</th>
-                <th class="px-2 py-2 text-center">3200s</th>
-                <th class="px-2 py-2 text-center">Top-3 picks</th>
-                <th class="px-2 py-2">Mentor</th>
-                <th class="px-2 py-2">Status</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
-              <tr v-for="t in shownTeams" :key="t.teamId">
-                <td class="px-4 py-2">
-                  <p class="font-medium">{{ t.projectName }}</p>
-                  <p class="text-xs text-gray-500">{{ t.partnerName }}</p>
-                </td>
-                <td class="px-2 py-2 text-center tabular-nums">{{ t.size }}</td>
-                <td class="px-2 py-2 text-center tabular-nums">{{ t.count3200 }}</td>
-                <td class="px-2 py-2 text-center tabular-nums">{{ t.gotTop3 }}/{{ t.size }}</td>
-                <td class="px-2 py-2 text-gray-500">{{ t.mentors.join(', ') || '—' }}</td>
-                <td class="px-2 py-2">
-                  <div class="flex flex-wrap items-center gap-1">
-                    <UBadge v-if="t.locked" color="success" variant="subtle" icon="i-heroicons-lock-closed" size="sm">
-                      Locked
-                    </UBadge>
-                    <UBadge v-for="w in t.warnings" :key="w" color="warning" variant="subtle" size="sm">{{ w }}</UBadge>
-                    <span v-if="!t.locked && !t.warnings.length" class="text-xs text-gray-400">Not locked</span>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="!shownTeams.length">
-                <td colspan="6" class="px-4 py-6 text-center text-sm text-gray-500">
-                  {{ teamFilter === 'attention' ? 'No team needs a look.' : 'No team has students yet.' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-if="emptyProjects" class="border-t border-gray-200 px-4 py-2 text-xs text-gray-500 dark:border-gray-800">
-          {{ emptyProjects }} project{{ emptyProjects === 1 ? ' has' : 's have' }} no students and
-          {{ emptyProjects === 1 ? "isn't" : "aren't" }} listed.
+        <ul class="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+          <li v-for="seg in segments" :key="seg.label" class="flex items-center gap-1.5">
+            <span :class="['size-3 rounded-sm', seg.cls]" />
+            <span>{{ seg.label }}</span>
+            <span class="font-medium tabular-nums">{{ seg.n }}</span>
+            <span class="text-xs tabular-nums text-gray-500">({{ Math.round(seg.width) }}%)</span>
+          </li>
+        </ul>
+        <p class="mt-2 text-xs text-gray-500">
+          "No bid" students didn't submit picks and were placed by the importer, so the percentages in the cards above
+          leave them out.
         </p>
       </div>
 
-      <!-- Needs attention -->
-      <div v-if="data.unplaced.length || data.attention.length" class="grid gap-6 lg:grid-cols-2">
-        <div class="rounded-xl border border-gray-200 dark:border-gray-800">
-          <h3 class="border-b border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-800">
-            No team yet
-            <span class="font-normal text-gray-500">· {{ data.unplaced.length }}</span>
+      <!-- One card per check that needs something from staff -->
+      <template v-for="group in [
+        { key: 'fail', title: 'Fix before making it final', list: blockers },
+        { key: 'warn', title: 'Worth a look', list: toReview },
+      ]" :key="group.key">
+        <div v-if="group.list.length" class="space-y-3">
+          <h3 class="text-sm font-semibold">
+            {{ group.title }}
+            <span class="font-normal text-gray-500">· {{ group.list.length }}</span>
           </h3>
-          <p v-if="!data.unplaced.length" class="px-4 py-5 text-sm text-gray-500">Everyone has a team.</p>
-          <ul v-else class="max-h-72 divide-y divide-gray-200 overflow-y-auto dark:divide-gray-800">
-            <li v-for="s in data.unplaced" :key="s.studentId" class="flex items-center gap-2 px-4 py-2 text-sm">
-              <span class="flex-1 font-medium">{{ s.name }}</span>
-              <UBadge color="neutral" variant="subtle" size="sm">{{ s.className }}</UBadge>
-              <span v-if="s.firstChoice" class="max-w-44 truncate text-xs text-gray-500" :title="s.firstChoice">
-                wanted {{ s.firstChoice }}
-              </span>
-              <span v-else class="text-xs text-amber-500">No bid</span>
+          <div
+            v-for="c in group.list"
+            :key="c.id"
+            :class="[
+              'rounded-xl border bg-default dark:border-gray-800',
+              group.key === 'fail' ? 'border-red-500/40' : 'border-gray-200',
+              reviewed[c.id] ? 'opacity-60' : '',
+            ]"
+            :data-check="c.id"
+          >
+            <div class="flex flex-wrap items-start gap-3 px-4 py-3">
+              <UIcon :name="statusIcon[c.status].name" :class="['mt-0.5 size-5 shrink-0', statusIcon[c.status].cls]" />
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium">{{ c.label }}</p>
+                <p class="text-xs text-gray-500">{{ c.detail }}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 print:hidden">
+                <UButton
+                  v-if="teamIdsOf(c).length"
+                  :label="teamIdsOf(c).length === 1 ? 'Open team' : `Open ${Math.min(teamIdsOf(c).length, 4)} teams`"
+                  icon="i-heroicons-squares-2x2"
+                  size="xs"
+                  color="neutral"
+                  variant="soft"
+                  @click="emit('open-teams', teamIdsOf(c).slice(0, 4))"
+                />
+                <UButton
+                  v-else-if="c.id === 'placed'"
+                  label="Go to Manage Teams"
+                  icon="i-heroicons-squares-2x2"
+                  size="xs"
+                  color="neutral"
+                  variant="soft"
+                  @click="emit('go-manage')"
+                />
+                <UCheckbox
+                  v-if="group.key === 'warn'"
+                  v-model="reviewed[c.id]"
+                  label="Reviewed"
+                  size="sm"
+                />
+              </div>
+            </div>
+            <ul class="divide-y divide-gray-100 border-t border-gray-100 dark:divide-gray-800 dark:border-gray-800">
+              <li
+                v-for="(item, i) in visibleItems(c)"
+                :key="`${c.id}-${i}`"
+                class="flex items-center gap-3 px-4 py-2 text-sm"
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="font-medium">{{ item.label }}</span>
+                  <span class="text-gray-500"> · {{ item.note }}</span>
+                </span>
+                <UButton
+                  v-if="item.teamIds?.length"
+                  :label="item.teamIds.length > 1 ? 'Compare teams' : 'Show'"
+                  :title="item.teamIds.length > 1 ? 'Opens their team and the one they wanted side by side' : 'Opens this team on the Workbench'"
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  trailing-icon="i-heroicons-arrow-right"
+                  class="shrink-0 print:hidden"
+                  @click="emit('open-teams', item.teamIds)"
+                />
+              </li>
+              <li v-if="c.items.length > SHOWN" class="px-4 py-1.5 print:hidden">
+                <UButton
+                  :label="expanded[c.id] ? 'Show fewer' : `Show all ${c.items.length}`"
+                  size="xs"
+                  color="neutral"
+                  variant="link"
+                  @click="expanded[c.id] = !expanded[c.id]"
+                />
+              </li>
+            </ul>
+          </div>
+        </div>
+      </template>
+
+      <!-- What already checks out, and what can wait -->
+      <div class="grid gap-3 lg:grid-cols-2">
+        <div v-if="passed.length" class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
+          <h3 class="mb-2 text-sm font-semibold">Checks out</h3>
+          <ul class="space-y-1.5">
+            <li v-for="c in passed" :key="c.id" class="flex items-start gap-2 text-sm">
+              <UIcon :name="statusIcon.pass.name" :class="['mt-0.5 size-4 shrink-0', statusIcon.pass.cls]" />
+              <span>{{ c.label }}</span>
             </li>
           </ul>
         </div>
-
-        <div class="rounded-xl border border-gray-200 dark:border-gray-800">
-          <h3 class="border-b border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-800">
-            Not on a top-3 pick
-            <span class="font-normal text-gray-500">· {{ data.attention.length }}</span>
-          </h3>
-          <p v-if="!data.attention.length" class="px-4 py-5 text-sm text-gray-500">
-            Everyone with a bid got one of their top three.
-          </p>
-          <ul v-else class="max-h-72 divide-y divide-gray-200 overflow-y-auto dark:divide-gray-800">
-            <li v-for="s in data.attention" :key="s.studentId" class="px-4 py-2 text-sm">
-              <div class="flex items-center gap-2">
-                <span class="flex-1 font-medium">{{ s.name }}</span>
-                <UBadge color="neutral" variant="subtle" size="sm">{{ s.className }}</UBadge>
-              </div>
-              <p class="text-xs text-gray-500">
-                On {{ s.placedAt }} ({{ s.pickLabel }}){{ s.firstChoice ? `, wanted ${s.firstChoice}` : '' }}
-              </p>
+        <div v-if="later.length" class="rounded-xl border border-gray-200 bg-default p-4 dark:border-gray-800">
+          <h3 class="mb-2 text-sm font-semibold">After teams are final</h3>
+          <ul class="space-y-1.5">
+            <li v-for="c in later" :key="c.id" class="flex items-start gap-2 text-sm">
+              <UIcon :name="statusIcon.info.name" :class="['mt-0.5 size-4 shrink-0', statusIcon.info.cls]" />
+              <span>
+                <span class="font-medium">{{ c.label }}:</span>&nbsp;<span class="text-gray-500">{{ c.detail }}</span>
+              </span>
             </li>
           </ul>
         </div>
       </div>
 
-      <!-- Actions -->
-      <div class="space-y-3 rounded-xl border border-gray-200 p-4 print:hidden dark:border-gray-800">
+      <!-- Make final, then share -->
+      <div class="space-y-3 rounded-xl border border-gray-200 bg-default p-4 print:hidden dark:border-gray-800">
         <div class="flex flex-wrap items-center gap-2">
           <UButton
             v-if="!boardIsFinal"
@@ -533,14 +493,19 @@
             @click="emit('go-manage')"
           />
           <span class="ms-auto text-xs text-gray-500">
-            {{ boardIsFinal ? 'Final teams are locked. Not final puts the earlier locks back.' : 'Making it final locks every team.' }}
+            <template v-if="boardIsFinal">Final teams are locked. Not final puts the earlier locks back.</template>
+            <template v-else-if="blockers.length">
+              {{ blockers.length }} {{ blockers.length === 1 ? 'check' : 'checks' }} above still {{ blockers.length === 1 ? 'fails' : 'fail' }}.
+            </template>
+            <template v-else-if="boardIsSaved">Locks every team.</template>
+            <template v-else>Saves the board as Version {{ boardVersion }}, then locks every team.</template>
           </span>
         </div>
-        <p v-if="versionError" class="text-sm text-red-500">{{ versionError }}</p>
+        <p v-if="versionError" class="text-sm text-error">{{ versionError }}</p>
         <div class="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3 dark:border-gray-800">
           <span class="me-2 text-xs font-medium uppercase tracking-wide text-gray-500">Share</span>
           <UButton
-            label="Export teams (CSV)"
+            :label="boardIsFinal ? 'Export teams (CSV)' : 'Export draft (CSV)'"
             icon="i-heroicons-arrow-down-tray"
             color="neutral"
             variant="soft"

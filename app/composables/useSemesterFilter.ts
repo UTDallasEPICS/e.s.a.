@@ -27,9 +27,10 @@ export interface SemesterFilterContext {
 
 export const SEMESTER_FILTER_KEY: InjectionKey<SemesterFilterContext> = Symbol('semester-filter')
 
-export function provideSemesterFilter(): SemesterFilterContext {
+/** `initialId` is the semester to open on; without it, the newest one. */
+export function provideSemesterFilter(initialId?: string): SemesterFilterContext {
   const { semesters } = useSemesters()
-  const semesterId = ref<string | undefined>(semesters.value[0]?.id)
+  const semesterId = ref<string | undefined>(initialId ?? semesters.value[0]?.id)
   const guards = new Set<SemesterGuard>()
   const confirm = useConfirm()
 

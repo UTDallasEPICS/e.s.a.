@@ -26,9 +26,17 @@ class SkillMatchTests(unittest.TestCase):
     def test_provided_scores_override_local(self):
         table = skill_fit_table(
             [{'id': 's1', 'skills': 'Python', 'skillScores': {'P': 0.25}}, {'id': 's2', 'skills': 'Python'}],
-            [{'name': 'P', 'skills': 'Python'}])
+            [{'name': 'P', 'description': 'Python'}])
         self.assertEqual(table['s1']['P'], 0.25)
         self.assertGreater(table['s2']['P'], 0.9)
+
+    def test_description_is_used_and_legacy_project_skills_ignored(self):
+        table = skill_fit_table(
+            [{'id': 's', 'skills': 'Python'}],
+            [{'name': 'P', 'description': 'Build a Python service.', 'skills': 'Welding'},
+             {'name': 'empty', 'skills': 'Python'}])
+        self.assertGreater(table['s']['P'], 0)
+        self.assertEqual(table['s']['empty'], 0)
 
     def test_clamp(self):
         self.assertEqual(clamp01(7), 1.0)
@@ -60,6 +68,14 @@ class TieBreakPointsTests(unittest.TestCase):
 
     def test_more_semesters_score_higher(self):
         self.assertGreater(self.exp({'priorSemesters': 3}, 0), self.exp({'priorSemesters': 2}, 0))
+
+    def test_raw_point_scales_keep_skills_smallest(self):
+        import team_generator
+        max_skill = max(self.fit(1, rank) for rank in range(6))
+        min_experience = min(self.exp({'priorSemesters': 1}, rank) for rank in range(6))
+        max_experience = self.exp({'prior3200Semesters': 1, 'priorSemesters': 9}, 0)
+        self.assertLess(max_skill, min_experience)
+        self.assertLess(max_experience, 2.5 * team_generator.SCORE_SCALE)
 
     def test_better_fit_scores_higher(self):
         self.assertGreater(self.fit(0.8, 0), self.fit(0.3, 0))

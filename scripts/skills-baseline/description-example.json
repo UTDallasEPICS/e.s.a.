@@ -1,0 +1,52 @@
+{
+  "students": [
+    {
+      "id": "synthetic-web",
+      "skills": [
+        "Python",
+        "React",
+        "SQL"
+      ]
+    },
+    {
+      "id": "synthetic-embedded",
+      "skills": "C++, Arduino, sensors"
+    },
+    {
+      "id": "synthetic-empty",
+      "skills": ""
+    }
+  ],
+  "projects": [
+    {
+      "id": "synthetic-dashboard",
+      "description": "Build a dashboard with React and TypeScript backed by a SQL database."
+    },
+    {
+      "id": "synthetic-device",
+      "description": "Develop an Arduino device in C++ that collects readings from sensors."
+    }
+  ],
+  "labels": [
+    {
+      "student_id": "synthetic-web",
+      "project_id": "synthetic-dashboard",
+      "rating": 2
+    },
+    {
+      "student_id": "synthetic-embedded",
+      "project_id": "synthetic-dashboard",
+      "rating": 0
+    },
+    {
+      "student_id": "synthetic-web",
+      "project_id": "synthetic-device",
+      "rating": 0
+    },
+    {
+      "student_id": "synthetic-embedded",
+      "project_id": "synthetic-device",
+      "rating": 3
+    }
+  ]
+}

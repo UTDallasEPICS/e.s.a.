@@ -1,32 +1,55 @@
+/**
+ * Purpose
+ * Provide the are commands different logic used by other parts of ESA.
+ *
+ * Inputs
+ * - Values passed by callers and any configuration or records imported here.
+ *
+ * Outputs
+ * - The values, types, or functions exported by this file.
+ *
+ * Pseudocode
+ * Load the dependencies → define the file’s rules or helpers → expose them for other files to use.
+ */
 // Checks if two commands are different
 
 interface CommandChoice {
-  name: string;
-  value: any;
+  name: string
+  value: any
 }
 
 interface Command {
-  choices?: CommandChoice[];
-  [key: string]: any;
+  choices?: CommandChoice[]
+  [key: string]: any
 }
 
+// Define areCommandsDifferent for the steps below.
 const areCommandsDifferent = (existingCommand: Command, localCommand: Command): boolean => {
-  const areChoicesDifferent = (existingChoices: CommandChoice[] = [], localChoices: CommandChoice[] = []): boolean => {
+  // Define areChoicesDifferent for the steps below.
+  const areChoicesDifferent = (
+    existingChoices: CommandChoice[] = [],
+    localChoices: CommandChoice[] = []
+  ): boolean => {
+    // Repeat the following steps for each item in localChoices.
     for (const localChoice of localChoices) {
-      const existingChoice = existingChoices.find(
-        (choice) => choice.name === localChoice.name
-      );
+      // Use existingChoices.find to initialize existingChoice.
+      const existingChoice = existingChoices.find((choice) => choice.name === localChoice.name)
 
+      // Check whether !existingChoice before running this branch.
       if (!existingChoice) {
-        return true;
+        // Pass true back to the caller.
+        return true
       }
 
+      // Check whether localChoice.value !== existingChoice.value before running this branch.
       if (localChoice.value !== existingChoice.value) {
-        return true;
+        // Pass true back to the caller.
+        return true
       }
     }
-    return false;
-  };
+    // Pass false back to the caller.
+    return false
+  }
 
   // Add additional checks for other properties of the commands if needed
   // Example:
@@ -34,7 +57,7 @@ const areCommandsDifferent = (existingCommand: Command, localCommand: Command): 
   //   return true;
   // }
 
-  return areChoicesDifferent(existingCommand.choices, localCommand.choices);
-};
+  return areChoicesDifferent(existingCommand.choices, localCommand.choices)
+}
 
-export default areCommandsDifferent;
+export default areCommandsDifferent

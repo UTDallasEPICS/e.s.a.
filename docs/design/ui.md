@@ -18,7 +18,7 @@ Stack: Nuxt 4 + Nuxt UI v4 + Tailwind. All components live in `app/`; no other U
    3. [Authentication](#13-authentication)
    4. [Account Activation](#14-account-activation)
 2. [Shared Components](#2-shared-components)
-   1. [Navbar (`components/Navbar.vue`)](#21-navbar-componentsnavbarvue)
+   1. [Side menu (`components/AppSidebar.vue`)](#21-side-menu-componentsappsidebarvue)
    2. [Semester Filter (`components/SemesterFilter.vue`)](#22-semester-filter-componentssemesterfiltervue)
    3. [Data Table (`components/DataTable.vue`)](#23-data-table-componentsdatatablevue)
       1. [Staged changes](#231-staged-changes)
@@ -74,21 +74,34 @@ Stack: Nuxt 4 + Nuxt UI v4 + Tailwind. All components live in `app/`; no other U
 
 ### 1.1 Shell (`app/app.vue`)
 
-`UApp` wrapping a full-height column: a sticky, blurred header over a `<main>` that renders `<NuxtPage />`.
+`UApp` wrapping a full-height row: the side menu (§2.1) down the left of every page except `/auth` and
+`/inactive`, and a `<main>` that renders `<NuxtPage />`. Below `lg` the side menu is hidden and a sticky, blurred
+top bar with ≡ and the logo opens it instead; Team Formation skips that bar because its step rail has its own ≡.
 
 | Element      | Component                            | Behavior                                                     |
 | ------------ | ------------------------------------ | ------------------------------------------------------------ |
-| Logo         | `NuxtLink` + `UIcon` (cube, primary) | "ESA" wordmark; navigates to `/`                              |
-| Navigation   | `Navbar.vue`                         | See §2.1                                                      |
-| Theme toggle | `UButton` (ghost, neutral)           | Toggles `useColorMode()` between light/dark; icon is sun/moon |
+| Logo         | `NuxtLink` + `UIcon` (cube, UTD orange) | "ESA" wordmark; navigates to `/`                              |
+| Navigation   | `AppSidebar.vue`                     | See §2.1                                                      |
+| Theme toggle | `UButton` (ghost, neutral)           | In the side menu's footer; toggles `useColorMode()` between light/dark; icon is sun/moon |
 
 Container width is widened globally to `--ui-container: 95%` (`app/assets/css/main.css`), so pages using
 `UContainer` span nearly the full viewport.
 
 | Shell state | Trigger                   | Appearance                              |
 | ----------- | ------------------------- | --------------------------------------- |
-| Light       | `colorMode !== 'dark'`    | White surfaces, sun icon on the toggle   |
-| Dark        | `colorMode === 'dark'`    | `gray-900` surfaces, moon icon on toggle |
+| Light       | `colorMode !== 'dark'`    | Cream page, white cards, sun icon on the toggle |
+| Dark        | `colorMode === 'dark'`    | Forest green page, lighter cards (never black), off-white text, moon icon on toggle |
+
+**Colour.** Tokens live in `app/assets/css/main.css`; `app/app.config.ts` picks the scales.
+
+- The page is `bg-muted`, cards and tables are `bg-default`, raised parts are `bg-elevated`. Dark mode gets lighter with
+  each layer.
+- Burnt orange (`primary`) means something you can press or have selected. Green, amber and red (`success`, `warning`, `error`)
+  are only for status.
+- The side menu (`.esa-nav`) is dark green in both modes. Headings are Roboto Slab, text is Inter.
+- Use the tokens (`text-muted`, `text-warning`, `border-default`) rather than raw colours, so both modes stay readable:
+  text needs 4.5:1 contrast (WCAG AA).
+- Charts take their series colours from `app/utils/chartPalette.ts`.
 
 ### 1.2 Routes
 
@@ -147,9 +160,13 @@ calling it directly, even if a client-side redirect were bypassed.
 
 ## 2. Shared Components
 
-### 2.1 Navbar (`components/Navbar.vue`)
+### 2.1 Side menu (`components/AppSidebar.vue`)
 
-A `UNavigationMenu` plus a trailing Logout button.
+A `UDashboardSidebar` (used without `UDashboardGroup`, so pages keep scrolling the window) holding the logo, a
+vertical `UNavigationMenu`, and a footer with the theme toggle and Logout. It starts open; « collapses it to icons
+only (with tooltips) and ≡ opens it again, and the choice is remembered in the `dashboard-sidebar-esa` cookie.
+Below `lg` it slides out from the left when ≡ is pressed; `useNavMenu()` holds that open state so any page's ≡ can
+open it.
 
 | Item            | Icon                  | Target            |
 | --------------- | --------------------- | ----------------- |
@@ -913,16 +930,22 @@ back** clears it. Which teams are up is kept in the URL (`bench=`), so a refresh
 
 | Feature            | What it does                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------- |
-| Drag students      | Drag a student between Workbench teams. While dragging, each team shows that student's rank for it |
-| here · there       | With two teams up, each student shows their rank here and on the other team. On phones the badges drop below the name |
-| Compare / swap     | Click a student to see their major and full ranking. Click a student on another Workbench team to preview a swap: both students' rank before → after, plus warnings (team size, 3200 limits). Warnings never block; **Confirm swap** is staff's call |
+| Two views          | Students are rows, grouped by the project they're on; a toggle (remembered in a cookie) changes what's across |
+| By project         | One column per Workbench project. Each cell is that student's pick for it: pin = here now, ↑ = they'd rather be there, — = not picked. Pointing at a cell shows their pick now → after |
+| By student         | One column per pick (1st, 2nd, …). Each row is that student's ranking, with the project's size ("4/6", "full"), where they are now filled in. Clicking a pick moves them there, even to a team that isn't up; that team then comes up. Locked teams can't be picked |
+| Preference colours | Green 1st, blue 2nd, amber 3rd, red 4th or lower, grey not picked, the same as Finalize. Filled = here now, pale = somewhere they could go. The key above the table counts the Workbench students at each level |
+| Moved since        | Under the Workbench: every student on a different team than in the version the board came from, from → to with both picks, and **Put back**. Their row says "moved from …" too |
+| Move a student     | Click a cell, or drag the row onto a column or a group (while dragging, each column shows their pick for it). Moves right away with a 10-second **Undo** notice. A move that breaks a rule (team size, 3200 range, a locked student) asks first; a lower pick alone doesn't |
+| Compare / swap     | Click a student's name to see their major and full ranking. Click a student on another Workbench team to preview a swap: both students' rank before → after, plus warnings (team size, 3200 limits). Warnings never block; **Confirm swap** is staff's call |
 | Spotlight          | With one student clicked, the teams they ranked move to the front of All teams in rank order with a "1st choice"-style badge, and the rest fade back |
 | Their preferences  | A bar at the top lists the clicked student's ranked choices; click one to bring that team up. × clears it |
 | Student padlock    | Locks or unlocks one student, 3200 or not (`POST /api/team-formation/lock`). Unlocking keeps them on the team. Locking the last open student locks the whole team, which then goes back to the grid as a project |
 | Team **Lock**      | Locks every student on the team; it goes back to the grid as a project                        |
 | Improve            | For each student, the best higher-ranked team they can actually get onto, by a straight move or a swap with someone no worse off. Never moves anyone to a team they ranked lower and never touches locked students. When there's no fix it says why. A fix brings both teams up |
 
-The Workbench card also spells out any ⚠ warning under its counts. A moved student keeps their lock state.
+The Workbench card also spells out any ⚠ warning under its counts. A moved student keeps their lock state,
+taken from the database. A swap saves both students or neither (`POST /api/team-formation/swap`), and a padlock never
+moves anyone: it is refused if the student has been moved since the page loaded.
 
 #### 4.4.5 Versions
 

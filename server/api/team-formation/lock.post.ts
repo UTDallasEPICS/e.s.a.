@@ -10,25 +10,34 @@
  *   - Dragging a student between teams on the Team Board (replaceLocked: true) — the
  *     drag itself is the staff decision, so an existing locked placement is replaced
  *     too instead of requiring an unlock first.
- * Body: { teamId: string, studentId: string, locked?: boolean, replaceLocked?: boolean }
+ *     The student's lock is kept as it is in the database (keepLock: true), so a page that
+ *     hasn't caught up with a lock can't drop it.
+ *   - A student's padlock (inPlace: true): locks or unlocks them on the team they're on, and
+ *     is refused (409) if that isn't teamId any more, so it can never move anyone.
+ * Body: { teamId, studentId, locked?, replaceLocked?, keepLock?, inPlace?: all booleans }
  */
 
 import {prisma} from '#server/utils/prisma'
 import {MEMBERSHIP_INCLUDE} from '#server/services/membershipService'
 
 export default defineEventHandler(async (event) => {
-  const {teamId, studentId, locked = true, replaceLocked = false} = await readBody<{
+  const {teamId, studentId, locked = true, replaceLocked = false, keepLock = false, inPlace = false} = await readBody<{
     teamId: string
     studentId: string
     locked?: boolean
     replaceLocked?: boolean
+    keepLock?: boolean
+    inPlace?: boolean
   }>(event)
 
   if (!teamId || !studentId) {
     throw createError({statusCode: 400, message: 'teamId and studentId are required.'})
   }
-  if (typeof locked !== 'boolean' || typeof replaceLocked !== 'boolean') {
-    throw createError({statusCode: 400, message: 'locked and replaceLocked must be booleans.'})
+  if ([locked, replaceLocked, keepLock, inPlace].some((flag) => typeof flag !== 'boolean')) {
+    throw createError({
+      statusCode: 400,
+      message: 'locked, replaceLocked, keepLock and inPlace must be booleans.',
+    })
   }
 
   const team = await prisma.team.findUnique({where: {id: teamId}})
@@ -55,6 +64,12 @@ export default defineEventHandler(async (event) => {
     const existing = await tx.membership.findFirst({
       where: {studentId, isMentor: false, Team: {semesterId: team.semesterId}},
     })
+    if (inPlace && existing?.teamId !== teamId) {
+      throw createError({
+        statusCode: 409,
+        message: 'This student has been moved since. Reload the page and try again.',
+      })
+    }
     if (existing) {
       if (existing.locked && !replaceLocked) {
         throw createError({
@@ -68,7 +83,7 @@ export default defineEventHandler(async (event) => {
     }
 
     return tx.membership.create({
-      data: {teamId, studentId, isMentor: false, locked},
+      data: {teamId, studentId, isMentor: false, locked: keepLock ? !!existing?.locked : locked},
       include: MEMBERSHIP_INCLUDE,
     })
   })

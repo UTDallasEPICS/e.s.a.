@@ -6,7 +6,7 @@
  *   row["Student Name"]  – either full name ("Last, First") OR first name only
  *   row[""]              – optional last-name column in older CSV layouts
  *   row["Student Email"] – email
- *   row["SSO ID"]        – netID (skip row if blank)
+ *   row["SSO ID"]        – optional netID (email/name fallback when absent)
  *   row["Classification"]– Freshman | Sophomore | Junior | Senior
  *   row["Enrollment"]    – "EPCS 2200" | "EPCS 3200"
  *   row["School and Major"] – "Erik Jonsson … :::: Computer Science"
@@ -79,7 +79,7 @@ function parseStudentName(row: Record<string, any>): { firstName: string; lastNa
       row['name'] ??
       ''
   ).trim()
-  const rawLastNameColumn = String(row[''] ?? '').trim()
+  const rawLastNameColumn = String(row['Last Name'] ?? row['lastName'] ?? row[''] ?? '').trim()
 
   // New layout: full name is in a single column as "Last, First".
   if (rawName.includes(',')) {
@@ -216,8 +216,16 @@ async function processBidRecord(
 }
 
 export default defineEventHandler(async (event) => {
-  const rows: any[] = await readBody(event)
-  const semesterId = getQuery(event).semesterId as string
+  // { rows, csv }: the parsed rows to import, plus the original file text to keep on disk.
+  // A bare array of rows (the older shape) still imports, it just isn't kept.
+  const body = await readBody(event)
+  const rows: any[] = Array.isArray(body) ? body : body?.rows
+  const csvText: string | null =
+    !Array.isArray(body) && typeof body?.csv === 'string' ? body.csv : null
+  const semesterId = getQuery(event).semesterId
+  if (typeof semesterId !== 'string' || !semesterId) {
+    throw createError({ statusCode: 400, message: 'Expected a semester' })
+  }
   const rawMeetingDay = getQuery(event).meetingDay
   const meetingDay =
     typeof rawMeetingDay === 'string' && rawMeetingDay.toUpperCase() === 'WEDNESDAY'
@@ -308,10 +316,13 @@ export default defineEventHandler(async (event) => {
 
     const orgPartRaw = normalizeProjectText(orgPartSource)
     const projectPartRaw = normalizeProjectText(projectPartSource)
+    // A shared project brief can have distinct bidding teams. Never collapse these
+    // explicitly named variants onto their unsuffixed parent by substring matching.
+    const teamVariant = projectPartSource.match(/\((Hardware|Software)\s+Team\)\s*$/i)?.[1]?.toLowerCase()
     const orgPart = aliasLookup.get(orgPartRaw) ?? orgPartRaw
     const projectPart = aliasLookup.get(projectPartRaw) ?? projectPartRaw
 
-    const candidates = [normalizedFull, orgPart, projectPart]
+    const candidates = (teamVariant ? [normalizedFull, projectPart] : [normalizedFull, orgPart, projectPart])
       .map((c) => normalizeProjectKey(c))
       .filter(Boolean)
 
@@ -320,9 +331,11 @@ export default defineEventHandler(async (event) => {
       if (projectLookup.has(candidate)) return projectLookup.get(candidate)!
     }
 
-    for (const [name, id] of projectLookup) {
-      for (const candidate of candidates) {
-        if (name.includes(candidate) || candidate.includes(name)) return id
+    if (!teamVariant) {
+      for (const [name, id] of projectLookup) {
+        for (const candidate of candidates) {
+          if (name.includes(candidate) || candidate.includes(name)) return id
+        }
       }
     }
 
@@ -333,7 +346,7 @@ export default defineEventHandler(async (event) => {
     const project = await projectService.createProject({
       name: projectName,
       description: '',
-      type: 'SOFTWARE',
+      type: teamVariant === 'hardware' ? 'HARDWARE' : 'SOFTWARE',
       status: 'NEW',
       repoURL: '',
       partnerId,
@@ -367,9 +380,18 @@ export default defineEventHandler(async (event) => {
     let netID = readFirstValue(row, ['SSO ID', 'ssoid', 'netID', 'netid', 'id'])
     if (!netID && (firstName || lastName)) {
       const existing = email
-        ? await prisma.student.findUnique({ where: { email }, select: { netID: true } })
+        ? await prisma.student.findUnique({ where: { email }, select: { id: true, netID: true } })
         : null
       netID = existing?.netID ?? placeholderNetID(firstName, lastName, email)
+      // A student added in the Database pages can have this email but no netID. Give them the
+      // stand-in so processBidRecord updates them instead of failing on the unique email.
+      if (
+        existing &&
+        !existing.netID &&
+        !(await prisma.student.findUnique({ where: { netID }, select: { id: true } }))
+      ) {
+        await prisma.student.update({ where: { id: existing.id }, data: { netID } })
+      }
       if (!email) {
         // Two such rows with the same name can't be told apart; skip the repeat rather
         // than overwrite the first student with it.
@@ -388,7 +410,8 @@ export default defineEventHandler(async (event) => {
         select: { id: true, netID: true },
       })
       if (
-        standIn?.netID.startsWith('nobid-') &&
+        standIn &&
+        (!standIn.netID || standIn.netID.startsWith('nobid-')) &&
         !(await prisma.student.findUnique({ where: { netID }, select: { id: true } }))
       ) {
         await prisma.student.update({ where: { id: standIn.id }, data: { netID } })
@@ -521,9 +544,19 @@ export default defineEventHandler(async (event) => {
   // Keep the file as uploaded (replacing the day's previous one) so staff can
   // open it on the Bid Files step and check it's the right form.
   const fileName = String(getQuery(event).fileName ?? '').trim() || 'bids.csv'
-  await bidFileService.saveBidFile(semesterId, meetingDay, fileName, rows)
+  // The import above is already saved, so a failed file write must not turn into "import failed".
+  let fileSaved = false
+  if (csvText) {
+    try {
+      await bidFileService.saveBidFile(semesterId, meetingDay, fileName, csvText)
+      fileSaved = true
+    } catch (error) {
+      console.error('Bid import saved, but keeping the uploaded file failed:', error)
+    }
+  }
 
   return {
+    fileSaved,
     studentsImported,
     choicesCreated,
     partnersCreated,

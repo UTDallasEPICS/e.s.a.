@@ -3,6 +3,7 @@
   import { titleCase } from '~/utils/labels'
   import type { TableColumn } from '@nuxt/ui'
   import type { BidFileRead } from '#server/services/bidFileService'
+  import ProjectBriefImportModal from './ProjectBriefImportModal.vue'
 
   const props = defineProps<{
     semesterId?: string
@@ -13,7 +14,12 @@
   const emit = defineEmits<{ imported: [] }>()
 
   const bidFile = ref<File | null>(null)
+  const projectPdfs = ref<File[]>([])
+  const pdfReviewOpen = ref(false)
+  const briefsSaved = ref(0)
   const parsedRows = ref<Record<string, string>[]>([])
+  // The file's text as chosen, sent along so the server keeps the original file.
+  const fileText = ref('')
   const parseErrors = ref<BidRowError[]>([])
   const missingColumns = ref<string[]>([])
   const uploadResult = ref<{
@@ -26,12 +32,41 @@
   const uploading = ref(false)
   const uploadError = ref<string | null>(null)
 
+  function onBriefsSaved(count: number) {
+    briefsSaved.value = count
+    emit('imported')
+  }
+
+  watch(
+    () => props.semesterId,
+    () => {
+      projectPdfs.value = []
+      pdfReviewOpen.value = false
+      briefsSaved.value = 0
+    }
+  )
+
+  function selectPdfs(value: File[] | null | undefined) {
+    const files = value ?? []
+    if (
+      files.length > 5 ||
+      files.some((f) => f.size > 10_000_000 || !f.name.toLowerCase().endsWith('.pdf'))
+    ) {
+      uploadError.value = 'Choose up to five project PDFs, each smaller than 10 MB.'
+      projectPdfs.value = []
+      return
+    }
+    projectPdfs.value = files
+    uploadError.value = null
+  }
+
   watch(bidFile, async (file, _, onCleanup) => {
     let cancelled = false
     onCleanup(() => {
       cancelled = true
     })
     parsedRows.value = []
+    fileText.value = ''
     parseErrors.value = []
     missingColumns.value = []
     if (!file) return
@@ -55,6 +90,7 @@
     parseErrors.value = validation.errors
     if (!validation.missingColumns.length && !validation.errors.length) {
       parsedRows.value = rows
+      fileText.value = text
     }
   })
 
@@ -73,6 +109,7 @@
   function cancelReplace() {
     replacing.value = false
     bidFile.value = null
+    projectPdfs.value = []
   }
 
   // The file as it was uploaded, so staff can check it's the right form. Files
@@ -117,13 +154,14 @@
           meetingDay: props.meetingDay,
           fileName: bidFile.value?.name,
         },
-        body: parsedRows.value,
+        body: { rows: parsedRows.value, csv: fileText.value },
       })
       // Require a fresh selection before importing this roster again.
       bidFile.value = null
       replacing.value = false
       emit('imported')
       await loadSavedFile()
+      if (projectPdfs.value.length) pdfReviewOpen.value = true
     } catch (e: any) {
       uploadError.value = e?.data?.message ?? e?.message ?? 'Failed to import bid file.'
     } finally {
@@ -133,7 +171,7 @@
 </script>
 
 <template>
-  <div class="rounded-lg border border-gray-200 dark:border-gray-800">
+  <div class="overflow-hidden rounded-lg border border-gray-200 bg-default dark:border-gray-800">
     <div class="flex items-center gap-2 p-3">
       <UButton
         v-if="savedCount && !replacing"
@@ -184,6 +222,35 @@
       />
     </div>
 
+    <div v-if="showUpload && semesterId" class="space-y-2 px-3 pb-3">
+      <UFormField
+        :label="`${titleCase(meetingDay)} project PDFs (optional)`"
+        help="Choose these with your bid CSV. Bids are saved first, then the extracted project briefs open for review."
+      >
+        <UFileUpload
+          :model-value="projectPdfs"
+          accept=".pdf,application/pdf"
+          multiple
+          layout="list"
+          icon="i-heroicons-arrow-up-tray"
+          :label="`Drop the ${titleCase(meetingDay)} project PDFs here or click to browse`"
+          description="Up to five PDFs, 10 MB each"
+          :disabled="uploading"
+          class="w-full"
+          :ui="{ base: 'min-h-0 border-dashed py-3', label: 'mt-1 text-sm' }"
+          @update:model-value="selectPdfs"
+        />
+      </UFormField>
+      <UButton
+        v-if="projectPdfs.length"
+        label="Clear PDFs"
+        variant="ghost"
+        size="xs"
+        :disabled="uploading"
+        @click="projectPdfs = []"
+      />
+    </div>
+
     <div
       v-if="open && !showUpload"
       class="border-t border-gray-200 bg-gray-200/70 p-4 dark:border-gray-800 dark:bg-gray-950"
@@ -195,8 +262,8 @@
         class="bid-paper overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-gray-300 dark:bg-gray-800 dark:ring-gray-700"
       >
         <div class="flex items-center gap-2 border-b border-gray-200 px-4 py-2.5 dark:border-gray-700">
-          <UIcon name="i-heroicons-document-text" class="size-5 shrink-0 text-gray-400" />
-          <span class="truncate text-sm font-medium text-gray-900 dark:text-white">{{ savedFile.fileName }}</span>
+          <UIcon name="i-heroicons-document-text" class="size-5 shrink-0 text-dimmed" />
+          <span class="truncate text-sm font-medium text-highlighted">{{ savedFile.fileName }}</span>
           <span class="ms-auto shrink-0 text-xs text-gray-500">
             {{ savedFile.rows.length }} rows · {{ savedFile.columns.length }} columns
           </span>
@@ -245,7 +312,7 @@
           :title="`${parseErrors.length} error(s). Nothing was uploaded.`"
         />
         <ul class="max-h-64 space-y-1 overflow-y-auto text-sm">
-          <li v-for="(err, i) in parseErrors" :key="i" class="text-red-600 dark:text-red-400">
+          <li v-for="(err, i) in parseErrors" :key="i" class="text-error">
             Row {{ err.row }}: {{ err.message }}
           </li>
         </ul>
@@ -260,7 +327,11 @@
 
       <UButton
         v-if="bidFile"
-        :label="`Upload ${titleCase(meetingDay)} CSV`"
+        :label="
+          projectPdfs.length
+            ? `Upload ${titleCase(meetingDay)} bids and review PDFs`
+            : `Upload ${titleCase(meetingDay)} CSV`
+        "
         icon="i-heroicons-arrow-up-tray"
         :loading="uploading"
         :disabled="!canUpload || uploading"
@@ -283,6 +354,9 @@
         title="Uploaded"
         :description="`${uploadResult.studentsImported} student(s) imported, ${uploadResult.choicesCreated} choice(s) recorded.`"
       />
+      <p v-if="briefsSaved" role="status">
+        Descriptions and skills saved for {{ briefsSaved }} projects.
+      </p>
       <UAlert
         v-if="uploadResult.skippedStudents.length"
         color="warning"
@@ -318,10 +392,23 @@
         :description="uploadResult.noBidUnplaced.join(', ')"
       />
     </div>
+    <div v-if="savedCount && !showUpload" class="px-3 pb-3">
+      <UButton
+        :label="projectPdfs.length ? 'Review project PDFs' : 'Import project PDFs'"
+        variant="soft"
+        @click="pdfReviewOpen = true"
+      />
+    </div>
+    <ProjectBriefImportModal
+      v-if="pdfReviewOpen"
+      v-model:open="pdfReviewOpen"
+      :pdf-files="projectPdfs"
+      :expected-day="meetingDay"
+      :semester-id="semesterId"
+      @saved="onBriefsSaved"
+    />
   </div>
 </template>
-
-
 
 <style>
   /* Nuxt UI colors the table from these variables. In dark mode, match them to the

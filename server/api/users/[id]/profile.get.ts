@@ -27,9 +27,11 @@ export default defineEventHandler(async (event) => {
 
   const imagePath = record?.image
 
-  const filePath = path.join(process.env.UPLOAD_STORAGE_PATH || 'public/images', imagePath || 'null')
+  // user.image can be set by the user, so never let it point outside the storage folder.
+  const root = path.resolve(process.env.UPLOAD_STORAGE_PATH || 'public/images')
+  const filePath = path.resolve(root, imagePath || 'null')
 
-  if (!fs.existsSync(filePath)) {
+  if (!filePath.startsWith(root + path.sep) || !fs.existsSync(filePath)) {
     throw createError({ statusCode: 404, statusMessage: 'File not found' })
   }
 

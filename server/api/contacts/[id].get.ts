@@ -1,15 +1,35 @@
-import contactService from "#server/services/contactService";
+/**
+ * Purpose
+ * Handle requests for the [id] API operation.
+ *
+ * Inputs
+ * - Request parameters, body, and any session required by the handler.
+ *
+ * Outputs
+ * - The operation’s response or an error with an HTTP status.
+ *
+ * Pseudocode
+ * Read the request → apply the handler’s checks → call the matching operation → return its result.
+ */
+import contactService from '#server/services/contactService'
 
 export default defineEventHandler(async (event) => {
-  const id = getRouterParam(event, 'id');
+  // Use getRouterParam to initialize id.
+  const id = getRouterParam(event, 'id')
+  // Check whether !id before running this branch.
   if (!id) {
-    throw createError({statusCode: 400, statusMessage: 'Missing id parameter'});
+    // Stop this operation and tell the caller why it cannot continue.
+    throw createError({ statusCode: 400, statusMessage: 'Missing id parameter' })
   }
 
-  const contact = await contactService.getContactById(id);
+  // Define contact for the steps below.
+  const contact = await contactService.getContactById(id)
+  // Check whether !contact before running this branch.
   if (!contact) {
-    throw createError({statusCode: 404, statusMessage: 'Contact not found'});
+    // Stop this operation and tell the caller why it cannot continue.
+    throw createError({ statusCode: 404, statusMessage: 'Contact not found' })
   }
 
-  return contact;
-});
+  // Pass contact back to the caller.
+  return contact
+})

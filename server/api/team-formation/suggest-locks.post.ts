@@ -10,7 +10,8 @@
 
 import {suggestUpperclassPlacements} from '#server/services/CPSAT/ortools'
 import type {Student as CPSATStudent, Project as CPSATProject} from '#server/services/CPSAT/ortools'
-import {Choice, Project, ProjectMeetingDay, Season} from '@@/prisma/generated/client'
+import {ProjectMeetingDay, Season} from '@@/prisma/generated/client'
+import type {Choice, Project} from '@@/prisma/generated/client'
 import {prisma} from '#server/utils/prisma'
 import {getPriorExperience} from '#server/utils/priorExperience'
 import {computeSkillScoresDetailed, resolveProvider} from '#server/services/skillFitService'
@@ -140,7 +141,7 @@ export default defineEventHandler(async (event) => {
     id: t.Project.id,
     name: t.Project.name,
     type: 'Both',
-    skills: t.Project.skills ?? '',
+    description: t.Project.description ?? '',
     lockedCount: lockedCountByTeamId.get(t.id) ?? 0,
     lockedUpperclassCount: lockedUpperclassCountByTeamId.get(t.id) ?? 0,
   }))
@@ -148,7 +149,7 @@ export default defineEventHandler(async (event) => {
   const {scores: skillScores, stats: skillTieBreak} = await computeSkillScoresDetailed(
     resolveProvider(skillProvider),
     cpsatStudents.map((s) => ({id: s.id, skills: s.skills ?? '', choices: s.choices})),
-    cpsatProjects.map((p) => ({name: p.name, skills: p.skills ?? ''})),
+    cpsatProjects.map((p) => ({name: p.name, description: p.description ?? ''})),
     maxTeamSize ?? 6
   )
   for (const s of cpsatStudents) if (skillScores[s.id]) s.skillScores = skillScores[s.id]

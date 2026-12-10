@@ -23,7 +23,8 @@
   interface Contested {
     projectId: string
     projectName: string
-    projectSkills: string
+    projectDescription: string
+    skillMethod: 'tfidf' | 'jev' | 'gemini'
     seats: number
     wanting: Candidate[]
   }
@@ -38,7 +39,7 @@
   interface Report {
     topN: number
     maxTeamSize: number
-    skillSource?: 'tfidf' | 'gemini'
+    skillSource?: 'tfidf' | 'jev' | 'gemini'
     skillNote?: string | null
     contested: Contested[]
     unplaced: Unplaced[]
@@ -49,7 +50,7 @@
     day: 'WEDNESDAY' | 'THURSDAY'
     maxTeamSize: number
     dayLabel?: string
-    skillProvider?: 'tfidf' | 'gemini'
+    skillProvider?: 'tfidf' | 'jev' | 'gemini'
   }>()
   const open = defineModel<boolean>('open', { default: false })
 
@@ -94,9 +95,11 @@
   const unplacedCount = computed(() => report.value?.unplaced.length ?? 0)
 
   function fitText(c: Candidate) {
-    return c.skillFit === null ? 'no skills' : c.skillFit.toFixed(2)
+    return c.skillFit === null ? 'missing input' : c.skillFit.toFixed(2)
   }
-  const usingGemini = computed(() => report.value?.skillSource === 'gemini')
+  function methodLabel(method: string) {
+    return method === 'jev' ? 'JEV' : method === 'gemini' ? 'Gemini' : 'TF-IDF'
+  }
 
   function exportCsv() {
     if (!report.value) return
@@ -110,7 +113,8 @@
         'Choice #',
         'Prior 3200 semesters',
         'Prior semesters',
-        usingGemini.value ? 'Skill fit (Gemini)' : 'Skill fit',
+        'Skill fit',
+        'Scoring method',
         'On this project now',
         'Placed at',
         'Locked',
@@ -129,6 +133,7 @@
           String(c.prior3200Semesters),
           String(c.priorSemesters),
           c.skillFit === null ? '' : c.skillFit.toFixed(2),
+          c.skillFit === null ? 'Unscored' : methodLabel(project.skillMethod),
           c.placedHere ? 'Yes' : 'No',
           c.placedAt ?? '(no team)',
           c.locked ? 'Yes' : 'No',
@@ -174,7 +179,7 @@
         </div>
 
         <div v-if="loading" class="py-8 text-center text-sm text-gray-500">Loading…</div>
-        <div v-else-if="error" class="rounded-lg border border-red-500/40 p-3 text-sm text-red-500">{{ error }}</div>
+        <div v-else-if="error" class="rounded-lg border border-red-500/40 p-3 text-sm text-error">{{ error }}</div>
 
         <template v-else-if="report">
         <UAlert
@@ -208,10 +213,11 @@
                   <h3 class="font-semibold">{{ project.projectName }}</h3>
                   <span class="text-xs text-gray-500">
                     {{ project.wanting.length }} students want it · {{ project.seats }} seats
-                    <template v-if="project.projectSkills"> · needs {{ project.projectSkills }}</template>
-                    <template v-else> · no project skills set, so skill fit can't count here</template>
+                    · {{ methodLabel(project.skillMethod) }}
+                    <template v-if="!project.projectDescription"> · no description; add one under Database → Projects</template>
                   </span>
                 </header>
+                <p v-if="project.projectDescription" class="whitespace-pre-wrap px-4 pb-3 text-sm text-gray-500">{{ project.projectDescription }}</p>
                 <div class="overflow-x-auto">
                   <table class="w-full text-left text-sm">
                     <thead class="text-xs uppercase tracking-wide text-gray-500">
@@ -222,7 +228,7 @@
                         <th class="px-2 py-1.5">Pick</th>
                         <th class="px-2 py-1.5">3200 before</th>
                         <th class="px-2 py-1.5">Semesters</th>
-                        <th class="px-2 py-1.5">Skill fit{{ usingGemini ? ' (Gemini)' : '' }}</th>
+                        <th class="px-2 py-1.5">Skill fit</th>
                         <th class="px-2 py-1.5">On the board</th>
                         <th class="px-2 py-1.5">Ahead of next because</th>
                       </tr>
@@ -241,7 +247,7 @@
                             Here{{ c.locked ? ' (locked)' : '' }}
                           </UBadge>
                           <span v-else-if="c.placedAt" class="text-gray-500">{{ c.placedAt }}</span>
-                          <span v-else class="text-amber-500">No team</span>
+                          <span v-else class="text-warning">No team</span>
                         </td>
                         <td class="px-2 py-1.5 text-gray-500">{{ c.why ?? '' }}</td>
                       </tr>
@@ -252,7 +258,8 @@
               <p class="text-xs text-gray-500">
                 The order follows the tie-break rules only. The solver also weighs everyone's other picks, team
                 sizes and locks, so the board can differ from this order. Skill fit here is
-                {{ usingGemini ? "Gemini's rating (0 to 1) where it could score, otherwise the local TF-IDF score" : 'the local TF-IDF score' }}.
+                a 0–1 match between student skills and the project description. Each project shows its scoring method.
+                Missing input means skill matching does not contribute.
               </p>
             </div>
           </template>
@@ -277,7 +284,7 @@
                     <td class="px-2 py-1.5">{{ s.className }}</td>
                     <td class="px-2 py-1.5">
                       <span v-if="s.topChoice">{{ s.topChoice }}</span>
-                      <span v-else class="text-amber-500">No bid</span>
+                      <span v-else class="text-warning">No bid</span>
                     </td>
                     <td class="px-2 py-1.5 text-gray-500">{{ s.skills || 'none' }}</td>
                   </tr>
