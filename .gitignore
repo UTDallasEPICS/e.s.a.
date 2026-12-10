@@ -46,3 +46,6 @@ tests/.tmp
 
 .venv-project-pdf/
 server/services/project-pdf/__pycache__/
+
+# Uploads (bid files hold student data); never commit or bake them into an image
+/public/images/

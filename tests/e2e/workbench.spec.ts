@@ -278,7 +278,7 @@ test('a team left with only locked students takes no one new', async ({ board, p
 
   // The team is now fully locked, so moving Lee onto it must be refused.
   await board.cell('Lee Mid', 'open').click()
-  await expect(page.getByText('Open Library Kiosk is locked')).toBeVisible()
+  await expect(page.getByText('Open Library Kiosk is locked', { exact: true })).toBeVisible()
   await board.expectOn(studentId('Lee Mid'), 'unbroken')
   const open = await db.membership.findMany({ where: { teamId: teamId('open') } })
   expect(open.every((m) => m.locked)).toBe(true)

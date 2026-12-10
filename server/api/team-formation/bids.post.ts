@@ -380,9 +380,18 @@ export default defineEventHandler(async (event) => {
     let netID = readFirstValue(row, ['SSO ID', 'ssoid', 'netID', 'netid', 'id'])
     if (!netID && (firstName || lastName)) {
       const existing = email
-        ? await prisma.student.findUnique({ where: { email }, select: { netID: true } })
+        ? await prisma.student.findUnique({ where: { email }, select: { id: true, netID: true } })
         : null
       netID = existing?.netID ?? placeholderNetID(firstName, lastName, email)
+      // A student added in the Database pages can have this email but no netID. Give them the
+      // stand-in so processBidRecord updates them instead of failing on the unique email.
+      if (
+        existing &&
+        !existing.netID &&
+        !(await prisma.student.findUnique({ where: { netID }, select: { id: true } }))
+      ) {
+        await prisma.student.update({ where: { id: existing.id }, data: { netID } })
+      }
       if (!email) {
         // Two such rows with the same name can't be told apart; skip the repeat rather
         // than overwrite the first student with it.
@@ -401,7 +410,8 @@ export default defineEventHandler(async (event) => {
         select: { id: true, netID: true },
       })
       if (
-        standIn?.netID?.startsWith('nobid-') &&
+        standIn &&
+        (!standIn.netID || standIn.netID.startsWith('nobid-')) &&
         !(await prisma.student.findUnique({ where: { netID }, select: { id: true } }))
       ) {
         await prisma.student.update({ where: { id: standIn.id }, data: { netID } })

@@ -20,6 +20,10 @@ import {reportConversation,rememberReport,safeResultContext} from './academicRep
 import {localRefinement,localLookup,cachedReportPlan} from './reportPlanCacheAndShortcuts'
 import {normalizeV1Response,formatV1Value} from '../../../app/components/database-redesign/aiResultPresentation'
 import {prisma} from '../prisma'
+
+// These tests check answers against the real records in verified-data.json, which is
+// git-ignored. On a fresh checkout that file is the empty example, so they are skipped.
+const NO_RECORDS = baseline.students.length === 0 && 'needs the private verified-data.json records'
 // Call after to run this step.
 after(()=>prisma.$disconnect())
 // Call test to run this step.
@@ -35,7 +39,7 @@ test('every declared academic field is selectable or usable as a recorded identi
  for(const field of ['password','token','apiKey','session','credential'])assert.throws(()=>validateAcademicPlan({source:'students',view:'list',select:[field]}))
 })
 // Call test to run this step.
-test('all preference rows remain accessible and missing contact/mentor values are not invented',()=>{
+test('all preference rows remain accessible and missing contact/mentor values are not invented', { skip: NO_RECORDS },()=>{
  // Call assert.equal to run this step.
  assert.equal(executeAcademicPlan({source:'preferences',view:'count'},['Spring 2026','Fall 2026']).result.rows[0]?.values.preferences,baseline.choices.length)
  // Call assert.ok to run this step.
@@ -46,7 +50,7 @@ test('all preference rows remain accessible and missing contact/mentor values ar
  assert.equal(executeAcademicPlan({source:'students',view:'count',filters:[{field:'email',operator:'isEmpty'}]},['Fall 2026']).status,'answer')
 })
 // Call test to run this step.
-test('current workspace snapshots are validated and queries reflect isolated edits',async()=>{
+test('current workspace snapshots are validated and queries reflect isolated edits', { skip: NO_RECORDS },async()=>{
  // Use validateWorkspace to initialize current.
  const current=validateWorkspace(baseline)
  // Define id for the steps below.
@@ -65,7 +69,7 @@ test('current workspace snapshots are validated and queries reflect isolated edi
  assert.notEqual(academicRows('students').find(r=>r.studentId===id&&r.semester==='Fall 2026')?.major,'Audit-only changed major')
 })
 // Call test to run this step.
-test('database metadata and source notes are available without querying auth records',async()=>{
+test('database metadata and source notes are available without querying auth records', { skip: NO_RECORDS },async()=>{
  // Define data for the steps below.
  const data=await loadReportData()
  // Call withReportData to run this step.
@@ -81,7 +85,7 @@ test('database metadata and source notes are available without querying auth rec
  assert.equal(data._database.users,undefined)
 })
 // Call test to run this step.
-test('percentage shares use all matched groups before pagination and never become chart series',()=>{
+test('percentage shares use all matched groups before pagination and never become chart series', { skip: NO_RECORDS },()=>{
  // Use executeAcademicPlan to initialize response.
  const response=executeAcademicPlan({source:'students',view:'chart',groupBy:['course'],chartType:'pie',limit:1},['Fall 2026'])
  // Define share for the steps below.
@@ -106,7 +110,7 @@ test('percentage shares use all matched groups before pagination and never becom
  assert.equal(average.result.columns.some(c=>c.tableOnly),false)
 })
 // Call test to run this step.
-test('differences, percentages, zero denominators and percent growth use explicit populations',()=>{
+test('differences, percentages, zero denominators and percent growth use explicit populations', { skip: NO_RECORDS },()=>{
  // Define metrics for the steps below.
  const metrics=[{function:'countDistinct',field:'studentId',alias:'fall',hidden:true,filters:[{field:'semester',operator:'eq',value:'Fall 2026'}]},{function:'countDistinct',field:'studentId',alias:'spring',hidden:true,filters:[{field:'semester',operator:'eq',value:'Spring 2026'}]}]
  // Use executeAcademicPlan to initialize diff.
@@ -123,7 +127,7 @@ test('differences, percentages, zero denominators and percent growth use explici
  assert.equal(zero.result.rows[0]?.values.percent,'Not available')
 })
 // Call test to run this step.
-test('two-project, demographic and OR comparisons stay within requested populations',()=>{
+test('two-project, demographic and OR comparisons stay within requested populations', { skip: NO_RECORDS },()=>{
  // Use executeAcademicPlan to initialize projects.
  const projects=executeAcademicPlan({source:'projects',view:'list',select:['projectNumber','partner','semester','teamSize'],filters:[{field:'projectNumber',operator:'in',value:[72,75]}]},['Fall 2026'])
  // Call assert.equal to run this step.
@@ -140,7 +144,7 @@ test('two-project, demographic and OR comparisons stay within requested populati
  assert.doesNotThrow(()=>executeAcademicPlan({source:'assignments',view:'list',select:['studentName','preferenceRank'],filters:[{field:'preferenceRank',operator:'gte',value:2}]},['Fall 2026']))
 })
 // Call test to run this step.
-test('result pages expose every matching row without silent truncation',()=>{
+test('result pages expose every matching row without silent truncation', { skip: NO_RECORDS },()=>{
  // Define plan for the steps below.
  const plan={source:'students',view:'list',select:['studentName','semester'],limit:100}
  // Use executeAcademicPlan to initialize a.
@@ -172,7 +176,7 @@ test('conversations are owner-isolated and retain safe actual result context',()
  assert.notEqual(other.id,first.id);assert.equal(other.session.turns.length,0)
 })
 // Call test to run this step.
-test('multi-turn followups use actual prior scope and fast refinements preserve filters',async()=>{
+test('multi-turn followups use actual prior scope and fast refinements preserve filters', { skip: NO_RECORDS },async()=>{
  // Use validateAcademicPlan to initialize previous.
  const previous=validateAcademicPlan({source:'students',view:'chart',groupBy:['course'],chartType:'bar',filters:[{field:'classYear',operator:'eq',value:'4th Year'}]})
  // Define pie for the steps below.
@@ -189,7 +193,7 @@ test('multi-turn followups use actual prior scope and fast refinements preserve 
  assert.ok(localLookup('Who was the partner for Inventory Tracking in Fall 2026?'))
 })
 // Call test to run this step.
-test('typo suggestions use actual entity names and never silently alter the requested identity',()=>{
+test('typo suggestions use actual entity names and never silently alter the requested identity', { skip: NO_RECORDS },()=>{
  // Use validateAcademicPlan to initialize plan.
  const plan=validateAcademicPlan({source:'projects',view:'list',select:['project','partner'],filters:[{field:'project',operator:'contains',value:'Inventroy Trakcing'}]})
  // Use academicSuggestions to initialize suggestions.
@@ -217,7 +221,7 @@ test('plan cache reuses interpretation while execution remains fresh',async()=>{
 })
 
 // Call test to run this step.
-test('limited composition charts retain the full population denominator',()=>{
+test('limited composition charts retain the full population denominator', { skip: NO_RECORDS },()=>{
  // Use executeAcademicPlan to initialize result.
  const result=executeAcademicPlan({source:'students',view:'chart',groupBy:['course'],metrics:[{function:'countDistinct',field:'studentId',alias:'students'}],chartType:'pie',orderBy:{field:'students',direction:'desc'},limit:1},['Fall 2026'])
  // Define view for the steps below.
@@ -232,7 +236,7 @@ test('limited composition charts retain the full population denominator',()=>{
  assert.equal(result.result.rows[0]?.values.__share_students,108/159*100)
 })
 // Call test to run this step.
-test('summary calculations expose the requested percentage and supporting counts',()=>{
+test('summary calculations expose the requested percentage and supporting counts', { skip: NO_RECORDS },()=>{
  // Use executeAcademicPlan to initialize result.
  const result=executeAcademicPlan({source:'students',view:'summary',metrics:[{function:'countDistinct',field:'studentId',alias:'newCount',filters:[{field:'semester',operator:'eq',value:'Fall 2026'}]},{function:'countDistinct',field:'studentId',alias:'oldCount',filters:[{field:'semester',operator:'eq',value:'Spring 2026'}]}],calculations:[{function:'percentChange',numerator:'newCount',denominator:'oldCount',alias:'growth'}]},['Spring 2026','Fall 2026'])
  // Call assert.equal to run this step.

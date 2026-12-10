@@ -101,6 +101,34 @@ test('bid upload adds students and their picks, and again changes nothing', asyn
   expect((await board.placements()).length).toBeGreaterThanOrEqual(studentNames.length)
 })
 
+test('bid upload matches a student with no netID by email', async ({ board, page, db }) => {
+  const base = {
+    Classification: 'Junior',
+    Enrollment: 'EPCS 2200',
+    'School and Major': 'ECS::::Computer Science',
+    'Choice 1': 'Pond',
+  }
+  const cases = [
+    { email: 'no-netid-a@example.edu', row: { 'Student Name': 'No Id A', 'SSO ID': 'noid1' } },
+    { email: 'no-netid-b@example.edu', row: { 'Student Name': 'No Id B' } },
+  ]
+  for (const { email, row } of cases) {
+    const student = await db.student.create({
+      data: { firstName: 'No', lastName: 'Id', email, netID: null },
+    })
+    const full = { ...base, ...row, 'Student Email': email }
+    const res = await page.request.post('/api/team-formation/bids', {
+      params: { ...DAY, fileName: 'bids.csv' },
+      data: { rows: [full], csv: Object.keys(full).join(',') },
+    })
+    expect(res.status(), await res.text()).toBe(200)
+    const people = await db.student.findMany({ where: { email }, include: { Choices: true } })
+    expect(people.map((p) => p.id)).toEqual([student.id])
+    expect(people[0]!.netID).toBeTruthy()
+    expect(people[0]!.Choices).toHaveLength(1)
+  }
+})
+
 test('finalize summary counts the board', async ({ board, page }) => {
   const res = await page.request.get('/api/team-formation/finalize-summary', {
     params: { semesterId: SEMESTER, day: 'WEDNESDAY' },

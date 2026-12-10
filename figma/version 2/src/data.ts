@@ -637,7 +637,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Ben Uhing',
-    mentorEmail: 'b-uhing@ti.com',
+    mentorEmail: 'person34@example.edu',
   },
   {
     id: 'PR110',
@@ -692,7 +692,7 @@ export const projects: Project[] = reactive([
     description: 'Spring 2026 project',
     semesters: ['SP26'],
     mentorName: 'Ben Uhing',
-    mentorEmail: 'b-uhing@ti.com',
+    mentorEmail: 'person34@example.edu',
   },
   {
     id: 'PR116',

@@ -13,13 +13,18 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import baseline from '../../../app/components/verified-data.json'
 import {executeAcademicPlan,resolveAcademicSemesters,validateAcademicPlan,runAcademicQuestion,requestedAcademicChart} from './academicReport'
 import {normalizeV1Response} from '../../../app/components/database-redesign/aiResultPresentation'
 import { localLookup } from './reportPlanCacheAndShortcuts'
+
+// These tests check answers against the real records in verified-data.json, which is
+// git-ignored. On a fresh checkout that file is the empty example, so they are skipped.
+const NO_RECORDS = baseline.students.length === 0 && 'needs the private verified-data.json records'
 // Define count for the steps below.
 const count={source:'students',view:'count'}
 
-test('semester trends include intermediate terms, sort chronologically, and explain the values', () => {
+test('semester trends include intermediate terms, sort chronologically, and explain the values', { skip: NO_RECORDS }, () => {
   const plan = {
     source: 'students',
     view: 'chart',
@@ -40,7 +45,7 @@ test('semester trends include intermediate terms, sort chronologically, and expl
   )
 })
 
-test('written reflections keep every recorded semester in the requested range', async () => {
+test('written reflections keep every recorded semester in the requested range', { skip: NO_RECORDS }, async () => {
   const result = await runAcademicQuestion(
     'Give me a written reflection on student enrollment from Spring 2025 through Fall 2025, including each semester',
     'FA26',
@@ -56,7 +61,7 @@ test('written reflections keep every recorded semester in the requested range', 
   assert.match(result.explanation, /lowest recorded value was 17 in Summer 2025/)
 })
 
-test('cross-semester comparisons retain both terms and match source totals by category', async () => {
+test('cross-semester comparisons retain both terms and match source totals by category', { skip: NO_RECORDS }, async () => {
   for (const [question, category, totals] of [
     ['Compare students by course between Spring 2026 and Fall 2026', 'course', [150, 159]],
     ['Comapre studnets by coruse between sprng 2026 and flal 2026', 'course', [150, 159]],
@@ -80,7 +85,7 @@ test('cross-semester comparisons retain both terms and match source totals by ca
   }
 })
 
-test('ethnicity filters explain when the semester source did not record ethnicity', () => {
+test('ethnicity filters explain when the semester source did not record ethnicity', { skip: NO_RECORDS }, () => {
   const response = executeAcademicPlan({
     source: 'students',
     view: 'list',
@@ -91,7 +96,7 @@ test('ethnicity filters explain when the semester source did not record ethnicit
   assert.match(response.explanation, /source did not record race or ethnicity/)
 })
 
-test('a project partner lookup also returns team size when requested', async () => {
+test('a project partner lookup also returns team size when requested', { skip: NO_RECORDS }, async () => {
   const result = await runAcademicQuestion(
     'Who was the community partner for Donor and Grant Tracker in Fall 2026 and how many students were on its team?',
     'SP26',
@@ -107,7 +112,7 @@ test('a project partner lookup also returns team size when requested', async () 
   assert.equal(result.result.rows[0]?.values.teamSize, 5)
 })
 // Call test to run this step.
-test('real semester enrollment counts and explicit semester precedence',()=>{
+test('real semester enrollment counts and explicit semester precedence', { skip: NO_RECORDS },()=>{
   // Repeat the following steps for each item in [['fall 2026','SP26',159],['2026 fall year','SP26',159],['FA26','SP26',159],['fall 26','SP26',159],[.
   for(const [text,selected,expected] of [['fall 2026','SP26',159],['2026 fall year','SP26',159],['FA26','SP26',159],['fall 26','SP26',159],['how many students','SP26',150],['how many students','FA26',159]] as const){
     // Use executeAcademicPlan to initialize result.
@@ -125,7 +130,7 @@ test('real semester enrollment counts and explicit semester precedence',()=>{
   assert.deepEqual(resolveAcademicSemesters('Fall instead','SP26','students by major spring 2026'),['Fall 2026'])
 })
 // Call test to run this step.
-test('course breakdowns match source totals and semester details',()=>{
+test('course breakdowns match source totals and semester details', { skip: NO_RECORDS },()=>{
   // Define plan for the steps below.
   const plan={source:'students',view:'chart',groupBy:['course'],chartType:'bar'}
   // Call assert.deepEqual to run this step.
@@ -138,7 +143,7 @@ test('course breakdowns match source totals and semester details',()=>{
   assert.equal(executeAcademicPlan({source:'projects',view:'count',filters:[{field:'projectStatus',operator:'eq',value:'New'}]},['Fall 2026']).result.rows[0]?.values.projects,18)
 })
 // Call test to run this step.
-test('real project assignments can be listed and student flows use actual counts',()=>{
+test('real project assignments can be listed and student flows use actual counts', { skip: NO_RECORDS },()=>{
   // Use executeAcademicPlan to initialize list.
   const list=executeAcademicPlan({source:'assignments',view:'list',select:['studentName','project','semester'],filters:[{field:'project',operator:'contains',value:'Inventory Tracking'}]},['Fall 2026'])
   // Call assert.ok to run this step.
@@ -151,7 +156,7 @@ test('real project assignments can be listed and student flows use actual counts
   assert.ok(normalizeV1Response(flow)?.sankey)
 })
 // Call test to run this step.
-test('all supported categorical styles render, including two-category series',()=>{
+test('all supported categorical styles render, including two-category series', { skip: NO_RECORDS },()=>{
   // Repeat the following steps for each item in ['bar','horizontalBar','line','area','pie','doughnut','polarArea','radar','stackedBar'].
   for(const chartType of ['bar','horizontalBar','line','area','pie','doughnut','polarArea','radar','stackedBar']){
     // Use executeAcademicPlan to initialize result.
@@ -165,7 +170,7 @@ test('all supported categorical styles render, including two-category series',()
   assert.equal(normalizeV1Response(stacked)?.chart?.series.length,3)
 })
 // Call test to run this step.
-test('numeric plots require actual measures and unsupported data is rejected',()=>{
+test('numeric plots require actual measures and unsupported data is rejected', { skip: NO_RECORDS },()=>{
   // Call assert.throws to run this step.
   assert.throws(()=>validateAcademicPlan({source:'students',view:'chart',chartType:'scatter',groupBy:['major']}))
   // Use executeAcademicPlan to initialize plot.
@@ -184,7 +189,7 @@ test('numeric plots require actual measures and unsupported data is rejected',()
   assert.throws(()=>validateAcademicPlan({source:'students',view:'count',metrics:[{function:'sum',field:'major',alias:'total'}]}))
 })
 // Call test to run this step.
-test('misspelled questions reach the model, wrong graphs are repaired, and followups remain available',async()=>{
+test('misspelled questions reach the model, wrong graphs are repaired, and followups remain available', { skip: NO_RECORDS },async()=>{
   // Define calls for the steps below.
   let calls=0
   // Define result for the steps below.
@@ -221,7 +226,7 @@ test('custom numeric axes preserve measure order and requested labels',()=>{
   assert.throws(()=>validateAcademicPlan({source:'projects',view:'chart',groupBy:['partner'],chartType:'bar',axes:{x:'salary',y:'students'}}))
 })
 // Call test to run this step.
-test('roster results carry real profile links and disambiguate same-named projects',()=>{
+test('roster results carry real profile links and disambiguate same-named projects', { skip: NO_RECORDS },()=>{
   // Use executeAcademicPlan to initialize response.
   const response=executeAcademicPlan({source:'assignments',view:'list',select:['studentName','project','partner','semester'],filters:[{field:'project',operator:'contains',value:'Inventory Tracking'}]},['Fall 2026'])
   // Define result for the steps below.

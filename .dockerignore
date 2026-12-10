@@ -19,3 +19,4 @@ app/components/fall2026.json
 *.db-wal
 *.db-shm
 local-data
+public/images
