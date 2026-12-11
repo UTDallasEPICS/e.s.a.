@@ -18,6 +18,9 @@ RUN npm i -g pnpm
 RUN pnpm i --frozen-lockfile
 
 COPY . ./
+# pnpm i ran `nuxt prepare` before the source was copied; regenerate .nuxt or type imports
+# like `~/composables/useConfirm` fail to resolve during the build.
+RUN pnpm nuxt prepare
 RUN pnpm prisma generate
 RUN pnpm run build
 
@@ -39,6 +42,13 @@ RUN /opt/project-pdf/bin/pip install --no-cache-dir -r /tmp/project-pdf-requirem
 ENV PATH="/opt/solver/bin:$PATH"
 ENV PROJECT_PDF_PYTHON=/opt/project-pdf/bin/python
 
+# Prisma CLI + migrations so the container brings its database up to date on every start
+# (fresh or existing). Versions match pnpm-lock.yaml.
+RUN npm i --no-save --no-audit --no-fund prisma@7.3.0 dotenv@17.2.4
+COPY prisma.config.ts ./
+COPY prisma/schema.prisma ./prisma/schema.prisma
+COPY prisma/migrations ./prisma/migrations
+
 COPY --from=builder /app/.output ./
 # ortools.ts looks for the solver at <working dir>/server/services/CPSAT/team_generator.py.
 COPY --from=builder /app/server/services/CPSAT/team_generator.py /app/server/services/CPSAT/skill_match.py ./server/services/CPSAT/
@@ -47,4 +57,4 @@ COPY --from=builder /app/server/services/CPSAT/team_generator.py /app/server/ser
 # database (DATABASE_URL). Its Recovery list is saved to ESA_RECOVERY_FILE (default
 # local-data/recovery.json); put that on a volume so it survives a new container.
 EXPOSE 3000
-CMD ["node", "./server/index.mjs"]
+CMD ["sh", "-c", "npx prisma migrate deploy && exec node ./server/index.mjs"]
