@@ -61,13 +61,15 @@ export const utdSso = () =>
 
       utdSsoCallback: createAuthEndpoint(
         '/utd-sso/callback',
-        { method: 'GET', query: z.object({ code: z.string().min(1), state: z.string().min(1) }) },
+        { method: 'GET', query: z.object({ code: z.string().optional(), state: z.string().optional() }) },
         async (ctx) => {
           const fail = (error: string) => ctx.redirect(`/auth?error=${error}`)
           const saved = await ctx.getSignedCookie(COOKIE, ctx.context.secret)
           ctx.setCookie(COOKIE, '', { path: '/', maxAge: 0 })
           const [state, verifier] = saved ? saved.split('~') : []
           if (!state || !verifier || state !== ctx.query.state) throw fail('sso_state')
+          // Cancelled or denied at UTD: the broker comes back without a code.
+          if (!ctx.query.code) throw fail('sso_failed')
 
           const res = await fetch(
             new URL('/api/sso/token', process.env.UTD_SSO_INTERNAL_URL || process.env.UTD_SSO_URL),
@@ -86,11 +88,15 @@ export const utdSso = () =>
             console.error(`[auth] UTD SSO token exchange failed: ${res?.status ?? 'no response'}`)
             throw fail('sso_failed')
           }
-          const profile = (await res.json()) as {
+          const profile = (await res.json().catch(() => null)) as {
             email?: string
             displayName?: string
             firstName?: string
             lastName?: string
+          } | null
+          if (!profile) {
+            console.error('[auth] UTD SSO token exchange returned something that is not JSON')
+            throw fail('sso_failed')
           }
           const email = profile.email?.trim().toLowerCase()
           if (!email) throw fail('sso_no_email')
