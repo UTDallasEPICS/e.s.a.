@@ -326,11 +326,13 @@
     ).length
   }
   const bidCountForDay = computed(() => bidCountFor(meetingDay.value))
-  // The board's headline: of the students placed on this day's teams, how many
-  // are on one of their top three picks.
+  // The board's headline: of the placed students who turned in a bid, how many are on one of
+  // their top three picks. No-bid students were placed by major, so they don't count either way.
   const topThreeForDay = computed(() => {
     const ranks = teamsForDay.value.flatMap((t) =>
-      membershipsForTeam(t.id).map((m) => boardRank(m.studentId, t.projectId))
+      membershipsForTeam(t.id)
+        .filter((m) => bidChoicesFor(studentById.value.get(m.studentId)).length > 0)
+        .map((m) => boardRank(m.studentId, t.projectId))
     )
     return { placed: ranks.length, topThree: ranks.filter((r) => r && r <= 3).length }
   })
@@ -2675,7 +2677,7 @@
           <span class="font-medium text-gray-900 tabular-nums dark:text-white">
             {{ topThreeForDay.topThree }} of {{ topThreeForDay.placed }}
           </span>
-          on a top-3 pick
+          students with a bid got a top-3 pick
         </template>
       </p>
       <UButton
