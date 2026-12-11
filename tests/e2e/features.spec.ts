@@ -163,19 +163,49 @@ test('finalize summary counts the board', async ({ board, page }) => {
   expect(check('mentors').status).toBe('info')
   // The old "saved / locked / final" checks are gone: Make final does all three.
   expect(body.checks.map((c: { id: string }) => c.id)).not.toContain('locked')
+  // Each team lists who is on it, for the Finalize team cards.
+  type Row = { teamId: string; size: number; roster: { name: string; pick: string }[] }
+  const short = body.teams.find((t: Row) => t.teamId === teamId('short')) as Row
+  expect(short.roster).toHaveLength(short.size)
+  expect(short.roster).toContainEqual(
+    expect.objectContaining({ name: 'Jo Unpicked', pick: 'Not a pick' })
+  )
 })
 
-test('Finalize: Compare teams opens both teams on the Workbench', async ({ board, page }) => {
+test('Manage Teams: the top-3 line counts only students with a bid', async ({ board, page }) => {
+  const res = await page.request.get('/api/team-formation/finalize-summary', {
+    params: { semesterId: SEMESTER, day: 'WEDNESDAY' },
+  })
+  const { distribution: d } = await res.json()
+  expect(d.noBid).toBeGreaterThan(0) // Fay has no bid, so she must be left out
+  await page.goto(`/team-formation?semester=${SEMESTER}&step=teams&day=wednesday`)
+  await expect(
+    page.getByText(
+      `${d.first + d.second + d.third} of ${d.bidders} students with a bid got a top-3 pick`
+    )
+  ).toBeVisible()
+  await board.expectNothingCutOff()
+})
+
+test('Finalize: an information page, no checklist, and Show opens the team', async ({
+  board,
+  page,
+}) => {
   await page.goto(`/team-formation?semester=${SEMESTER}&step=finalize&day=wednesday`)
-  const card = page.locator('[data-check="top3"]')
+  const card = page.locator(`[data-team="${teamId('short')}"]`)
+  // Each team lists who is on it and which pick it was for them.
   await card.getByText('Jo Unpicked').waitFor()
-  await card
-    .locator('li', { hasText: 'Jo Unpicked' })
-    .getByRole('button', { name: 'Compare teams' })
-    .click()
-  await expect(page).toHaveURL(new RegExp(`step=teams.*bench=${teamId('short')},${teamId('open')}`))
+  await expect(card.locator('li', { hasText: 'Jo Unpicked' })).toContainText('Not a pick')
+  // The old checklist and its red flags are gone.
+  await expect(page.locator('[data-check]')).toHaveCount(0)
+  await expect(page.getByText('Fix before making it final')).toHaveCount(0)
+  await expect(page.getByText('Worth a look')).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'Reviewed' })).toHaveCount(0)
+  await board.expectNothingCutOff()
+
+  await card.getByRole('button', { name: 'Show' }).click()
+  await expect(page).toHaveURL(new RegExp(`step=teams.*bench=${teamId('short')}`))
   await expect(board.group('short')).toBeVisible()
-  await expect(board.group('open')).toBeVisible()
 })
 
 test('records: add, edit and delete a partner, project and student', async ({
@@ -287,7 +317,13 @@ test('Recovery list: signed-out, malformed and out-of-date saves are refused', a
   const put = (data: unknown) => page.request.put('/api/database/recovery', { data })
   const empty = { items: [], removals: [] }
   expect((await put({ list: { items: [null], removals: [] } })).status()).toBe(400)
-  expect((await put({ list: { items: [{ key: 'x', type: 'team', record: { id: 'x' } }], removals: [] } })).status()).toBe(400)
+  expect(
+    (
+      await put({
+        list: { items: [{ key: 'x', type: 'team', record: { id: 'x' } }], removals: [] },
+      })
+    ).status()
+  ).toBe(400)
   const { savedAt } = await (await page.request.get('/api/database/recovery')).json()
   expect((await put({ list: empty, baseSavedAt: savedAt })).status()).toBe(200)
   // Saving again from the same (now old) copy must not overwrite the newer save.
