@@ -6,6 +6,24 @@
   const toast = useToast()
   const isEmailSent = ref(false)
 
+  // /api/auth/utd-sso/* sends people back here with ?error= when UTD sign-in does not go through.
+  const SSO_ERRORS: Record<string, string> = {
+    sso_not_configured: 'UTD sign-in is not set up on this server. Use an email code instead.',
+    sso_state: 'Your UTD sign-in expired or was started in another tab. Please try again.',
+    sso_no_email: 'UTD did not share an email address for your account.',
+    sso_failed: 'UTD sign-in did not go through. Please try again.',
+  }
+  const ssoError = useRoute().query.error
+  onMounted(() => {
+    if (typeof ssoError === 'string') {
+      toast.add({
+        title: 'Error',
+        description: SSO_ERRORS[ssoError] ?? SSO_ERRORS.sso_failed,
+        color: 'error',
+      })
+    }
+  })
+
   const schema = computed(() => {
     if (!isEmailSent.value) {
       return z.object({
@@ -59,9 +77,20 @@
         <div class="flex items-center justify-center text-xl font-bold">Sign in to ESA</div>
       </template>
 
+      <UButton to="/api/auth/utd-sso/login" external size="lg" class="w-full justify-center">
+        Sign in with UTD SSO
+      </UButton>
+      <USeparator label="or" class="my-5" />
+
       <UForm :schema="schema" :state="state" @submit="handleSubmit" class="space-y-5">
         <UFormField name="email" v-if="!isEmailSent">
-          <UInput v-model="state.email" class="w-full" type="email" autocomplete="email" placeholder="ESA email" />
+          <UInput
+            v-model="state.email"
+            class="w-full"
+            type="email"
+            autocomplete="email"
+            placeholder="ESA email"
+          />
         </UFormField>
 
         <UFormField name="otp" v-if="isEmailSent" label="Six-digit code">
@@ -74,7 +103,7 @@
           />
         </UFormField>
 
-        <UButton loading-auto type="submit" class="w-full justify-center">
+        <UButton loading-auto type="submit" variant="outline" class="w-full justify-center">
           {{ isEmailSent ? 'Sign In' : 'Email Me a Code' }}
         </UButton>
       </UForm>

@@ -17,6 +17,7 @@ import { prismaAdapter } from 'better-auth/adapters/prisma'
 import { prisma } from './prisma'
 import { emailOTP } from 'better-auth/plugins/email-otp'
 import nodemailer from 'nodemailer'
+import { utdSso } from './utdSso'
 
 // Use nodemailer.createTransport to initialize transporter.
 const transporter = nodemailer.createTransport({
@@ -80,6 +81,7 @@ export const auth = betterAuth({
     },
   },
   plugins: [
+    utdSso(),
     emailOTP({
       async sendVerificationOTP({ email, otp, type }, ctx) {
         // Dev-only: the code is printed in the server log so local sign-in works without a real

@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { startFakeSsoBroker } from './fakeSsoBroker'
 import { createDatabase, ROOT, TMP } from './testDatabase'
 
 // Builds the app and serves it on a throwaway database (see playwright.config.ts). No
@@ -24,6 +25,8 @@ const env: NodeJS.ProcessEnv = {
   GITHUB_TOKEN: '',
   GEMINI_API_KEY: '',
   NUXT_OPENROUTER_API_KEY: '',
+  UTD_SSO_URL: 'http://localhost:3101',
+  UTD_SSO_CLIENT_ID: 'esa',
   PORT: new URL(process.env.E2E_URL!).port,
 }
 // Every run starts with an empty Recovery list.
@@ -36,10 +39,14 @@ if (!process.env.ESA_SKIP_BUILD) {
   })
   if (result.status) process.exit(result.status)
 }
+const broker = startFakeSsoBroker(3101)
 const server = spawn(process.execPath, [join(build, 'output/server/index.mjs')], {
   cwd: ROOT,
   env,
   stdio: 'inherit',
 })
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => server.kill(signal))
-server.on('exit', (code) => process.exit(code ?? 0))
+server.on('exit', (code) => {
+  broker.close()
+  process.exit(code ?? 0)
+})
