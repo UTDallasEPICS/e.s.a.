@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { normalizeMajorLabel } from "../majorLabels"
   /**
    * Purpose
    * Let staff find students and edit their semester information.
@@ -27,9 +28,9 @@
   import { addStudent, removeStudent, updateStudent } from '../contentStore'
 
   // Store semesterMode as state so Vue reacts when it changes.
-  const semesterMode = ref<'all' | 'single' | 'range'>('single')
+  const semesterMode = ref<'all' | 'single' | 'range'>('all')
   // Use useState to initialize semester.
-  const semester = useState<string>('epics-selected-semester', () => 'FA26')
+  const semester = ref('all')
   // Store semesterRangeStart as state so Vue reacts when it changes.
   const semesterRangeStart = ref('SP26')
   // Store semesterRangeEnd as state so Vue reacts when it changes.
@@ -75,12 +76,33 @@
   // Store statusNote as state so Vue reacts when it changes.
   const statusNote = ref('')
   // Define blankStudent for the steps below.
+  const genderOptions = [
+    { value: 'Unknown', label: 'Unknown' },
+    { value: 'F', label: 'Female' },
+    { value: 'M', label: 'Male' },
+    { value: 'NB', label: 'Nonbinary' },
+    { value: 'Other', label: 'Other' },
+  ]
+  const raceEthnicityOptions = computed(() => [...new Set([
+    'Unknown',
+    'American Indian or Alaska Native',
+    'Asian',
+    'Black or African American',
+    'Hispanic or Latino',
+    'Middle Eastern or North African',
+    'Native Hawaiian or Other Pacific Islander',
+    'White',
+    'Two or More Races',
+    'Other',
+    ...students.map((student) => student.raceEthnicity?.trim()).filter(Boolean),
+  ])])
   const blankStudent = () => ({
     name: '',
     email: '',
     major: '',
     year: 'Freshman',
-    gender: 'F',
+    gender: 'Unknown',
+    raceEthnicity: 'Unknown',
     courseEnrollment: 'EPCS 2200' as 'EPCS 2200' | 'EPCS 3200',
   })
   // Store newStudents as state so Vue reacts when it changes.
@@ -105,7 +127,7 @@
     [
       ...new Set(
         students.flatMap((student) =>
-          student.semesters.map((id) => getStudentForSemester(student, id).major)
+          student.semesters.map((id) => normalizeMajorLabel(getStudentForSemester(student, id).major))
         )
       ),
     ].sort()
@@ -166,9 +188,9 @@
         return false
       // Use getStudentForSemester to initialize profile.
       const profile = getStudentForSemester(student, id)
-      // Pass ( (major.value === 'all' || profile.major === major.value) && (year.value === 'all' || profile.year  back to the caller.
+      // Pass ( (major.value === 'all' || normalizeMajorLabel(profile.major) === major.value) && (year.value === 'all' || profile.year  back to the caller.
       return (
-        (major.value === 'all' || profile.major === major.value) &&
+        (major.value === 'all' || normalizeMajorLabel(profile.major) === major.value) &&
         (year.value === 'all' || profile.year === year.value)
       )
     })
@@ -187,11 +209,11 @@
   const tableStudents = computed(() =>
     filtered.value
       .filter((s) => {
-        // Check whether search.value && !s.name.toLowerCase().includes(search.value.toLowerCase()) && !s.email.toLowerCase() before running this branch.
+        // Check whether search.value && !s.name.toLowerCase().includes(search.value.toLowerCase()) && !(s.email ?? '').toLowerCase() before running this branch.
         if (
           search.value &&
           !s.name.toLowerCase().includes(search.value.toLowerCase()) &&
-          !s.email.toLowerCase().includes(search.value.toLowerCase())
+          !(s.email ?? '').toLowerCase().includes(search.value.toLowerCase())
         )
           // Pass false back to the caller.
           return false
@@ -200,6 +222,8 @@
         return true
       })
       .sort((a, b) => {
+        const byLinkedStudent = Number(b.id === props.initialStudentId) - Number(a.id === props.initialStudentId)
+        if (byLinkedStudent) return byLinkedStudent
         // Define byName for the steps below.
         const byName =
           a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) ||
@@ -251,9 +275,11 @@
     // Update studentSort.value with the value on the right.
     studentSort.value = 'name'
     // Update semesterMode.value with the value on the right.
-    semesterMode.value = 'single'
-    // Update semester.value with the value on the right.
-    semester.value = semesters.at(-1)?.id ?? 'all'
+    semesterMode.value = 'all'
+    semester.value = 'all'
+    semesterRangeStart.value = semesters[0]?.id ?? ''
+    semesterRangeEnd.value = semesters.at(-1)?.id ?? ''
+    currentPage.value = 1
   }
   // Run the callback when the watched values change.
   watch(selectedSemesterIds, () => {
@@ -310,6 +336,11 @@
     async (studentId) => {
       // Check whether !studentId before running this branch.
       if (!studentId) return
+      search.value = ''
+      projectFilter.value = 'all'
+      major.value = 'all'
+      year.value = 'all'
+      semesterMode.value = semester.value === 'all' ? 'all' : 'single'
       // Use tableStudents.value.findIndex to initialize index.
       const index = tableStudents.value.findIndex((student) => student.id === studentId)
       // Check whether index < 0 before running this branch.
@@ -322,7 +353,7 @@
       // Check whether import.meta.client before running this branch.
       if (import.meta.client)
         // Call document.getElementById(`student-row-${studentId}`)?.scrollIntoView to run this step.
-        document.getElementById(`student-row-${studentId}`)?.scrollIntoView({ block: 'center' })
+        document.getElementById(`student-row-${studentId}`)?.scrollIntoView({ block: 'start' })
     },
     { immediate: true, flush: 'post' }
   )
@@ -363,7 +394,7 @@
       major: student.major,
       year: student.year,
       gender: student.gender,
-      raceEthnicity: student.raceEthnicity,
+      raceEthnicity: student.raceEthnicity?.trim() || 'Unknown',
       courseEnrollment:
         getStudentCourse(student) === 'Unknown'
           ? null
@@ -399,7 +430,7 @@
         year: form.year,
         class: form.year,
         gender: form.gender,
-        raceEthnicity: form.raceEthnicity,
+        raceEthnicity: form.raceEthnicity.trim() || 'Unknown',
         courseEnrollment: form.courseEnrollment,
       },
       semesterMode.value === 'single' && semester.value !== 'all' ? semester.value : undefined
@@ -456,7 +487,7 @@
         name: student.name.trim(),
         email: student.email.trim(),
         gender: student.gender,
-        raceEthnicity: 'Not provided',
+        raceEthnicity: student.raceEthnicity.trim() || 'Unknown',
         major: student.major.trim(),
         year: yearValue,
         class: yearValue,
@@ -583,7 +614,7 @@
     // Call tableStudents.value.forEach to run this step.
     tableStudents.value.forEach((student) => {
       // Define label for the steps below.
-      const label = student.major || 'Unknown'
+      const label = normalizeMajorLabel(student.major)
       // Update counts[label] with the value on the right.
       counts[label] = (counts[label] ?? 0) + 1
     })
@@ -689,9 +720,13 @@
           <label>
             <span>Gender</span>
             <select v-model="student.gender">
-              <option>F</option>
-              <option>M</option>
-              <option>NB</option>
+              <option v-for="option in genderOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <label>
+            <span>Race/Ethnicity</span>
+            <select v-model="student.raceEthnicity">
+              <option v-for="option in raceEthnicityOptions" :key="option" :value="option">{{ option }}</option>
             </select>
           </label>
           <label>
@@ -727,7 +762,7 @@
         style="width: 220px"
       />
 
-      <button type="button" class="secondary-button" aria-label="Clear Student Search" :disabled="!search" @click="search = ''">Clear Search</button>
+      <button type="button" class="secondary-button" aria-label="Clear Student Search and Filters" @click="resetStudentFilters">Clear Search</button>
       <label>Semester
         <select v-model="semester" aria-label="Filter students by semester" @change="semesterMode = semester === 'all' ? 'all' : 'single'">
           <option value="all">All Semesters</option>
@@ -743,12 +778,7 @@
       <label>Sort Students
         <select v-model="studentSort" aria-label="Sort Students"><option value="name">Alphabetical (A–Z)</option><option value="year">Class Standing, Then Alphabetical</option><option value="course">Course, Then Alphabetical</option></select>
       </label>
-      <button type="button" class="secondary-button" @click="resetStudentFilters">Reset Filters</button>
-      <button v-if="search" type="button" class="secondary-button" @click="search = ''">
-        Reset
-      </button>
-
-      <span style="color: var(--muted-foreground, #5a6b52); font-size: 12px; margin-left: auto"
+<span style="color: var(--muted-foreground, #5a6b52); font-size: 12px; margin-left: auto"
         >{{ tableStudents.length }} results</span
       >
     </div>
@@ -763,10 +793,9 @@
         <div v-for="course in courseCounts" :key="course.label" class="students-enrollment-metric">
           <strong>{{ course.count }}</strong>
           <span>{{ course.label }}</span>
-          <small>Students</small>
         </div>
       </div>
-      <p v-if="unknownCourseCount" class="muted-cell" style="margin-top:8px">Course not listed in the source records for {{ unknownCourseCount }} {{ unknownCourseCount === 1 ? 'student' : 'students' }}. Included in the roster.</p>
+      <p v-if="unknownCourseCount" class="enrollment-source-note muted-cell">Course not listed in the source records for {{ unknownCourseCount }} {{ unknownCourseCount === 1 ? 'student' : 'students' }}. Included in the roster.</p>
     </section>
 
     <!-- Student Breakdown Charts -->
@@ -967,11 +996,11 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-if="!tableStudents.length"><td colspan="9">No Students Match These Filters. Use Reset Filters to see the roster.</td></tr>
+          <tr v-if="!tableStudents.length"><td colspan="9">No students match these filters. Use Clear Search to see the roster.</td></tr>
           <template v-for="s in paginatedStudents" :key="s.id">
             <tr :id="`student-row-${s.id}`"
               @click="toggleExpand(s.id)"
-              style="cursor: pointer; color: var(--primary, #1a3a1a); background: var(--card, #ffffff)"
+              style="cursor: pointer; scroll-margin-top: 80px; color: var(--primary, #1a3a1a); background: var(--card, #ffffff)"
             >
               <td class="selection-cell" @click.stop>
                 <input
@@ -983,7 +1012,8 @@
               </td>
               <td>
                 <div class="student-name-cell">
-                  <span style="font-weight: 600">{{ s.name }}</span>
+                  <button type="button" class="record-link" :aria-expanded="expanded === s.id"
+                    @click.stop="toggleExpand(s.id)">{{ s.name }}</button>
 
                   <span
                     class="student-expand-arrow"
@@ -1005,7 +1035,7 @@
                 </span>
               </td>
 
-              <td>{{ s.major }}</td>
+              <td>{{ normalizeMajorLabel(s.major) }}</td>
 
               <td>{{ getClassStanding(s.year) }}</td>
 
@@ -1082,17 +1112,16 @@
                     <label>
                       <span>Gender</span>
                       <select v-model="editStudentForm.gender">
-                        <option value="Unknown">Unknown</option>
-                        <option value="Other">Other</option>
-                        <option value="F">F</option>
-                        <option value="M">M</option>
-                        <option value="NB">NB</option>
+                        <option v-if="editStudentForm.gender && !genderOptions.some((option) => option.value === editStudentForm.gender)" :value="editStudentForm.gender">{{ editStudentForm.gender }}</option>
+                        <option v-for="option in genderOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                       </select>
                     </label>
 
                     <label>
                       <span>Race/Ethnicity</span>
-                      <input v-model="editStudentForm.raceEthnicity" type="text" />
+                      <select v-model="editStudentForm.raceEthnicity">
+                        <option v-for="option in raceEthnicityOptions" :key="option" :value="option">{{ option }}</option>
+                      </select>
                     </label>
 
                     <label>
@@ -1176,12 +1205,13 @@
                       "
                     >
                       Student Profile
+                      <button type="button" class="text-button" @click="startEditingStudent(s)">Edit Profile</button>
                     </div>
                     <div style="font-size: 12px; color: var(--primary, #1a3a1a); margin-bottom: 6px">
                       <strong>Race/Ethnicity:</strong> {{ s.raceEthnicity || 'Not provided' }}
                     </div>
                     <div style="font-size: 12px; color: var(--primary, #1a3a1a); margin-bottom: 6px">
-                      <strong>Major:</strong> {{ s.major }}
+                      <strong>Major:</strong> {{ normalizeMajorLabel(s.major) }}
                     </div>
                     <div style="font-size: 12px; color: var(--primary, #1a3a1a); margin-bottom: 6px">
                       <strong>Year:</strong> {{ getClassStanding(s.year) }}
@@ -1241,83 +1271,47 @@
 </template>
 <style scoped>
   .students-enrollment-bar {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-    padding: 14px 24px;
+    display: grid;
+    gap: 12px;
+    padding: 14px 20px;
     margin: 12px 0;
-    min-height: 0;
   }
 
   .students-enrollment-heading {
-    flex: 1;
-    min-width: 0;
     display: flex;
-    flex-direction: column;
-    gap: 5px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
   }
 
-  .students-enrollment-heading small {
-    color: var(--muted-foreground, #5a6b52);
+  .students-enrollment-heading small,
+  .enrollment-source-note {
+    color: var(--muted-foreground);
     font-size: 12px;
   }
 
   .students-enrollment-metrics {
-    flex: 2;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: center;
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+    gap: 10px;
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
   }
 
   .students-enrollment-metric {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    text-align: center;
-    padding: 2px 16px;
-    min-width: 0;
-  }
-
-  .students-enrollment-metric:first-child {
-    border-left: 1px solid var(--border, #d9e2d9);
-  }
-
-  .students-enrollment-metric + .students-enrollment-metric {
-    border-left: 1px solid var(--border, #d9e2d9);
+    display: grid;
+    gap: 2px;
+    color: var(--primary);
   }
 
   .students-enrollment-metric strong {
-    font-size: 26px;
+    font-size: 22px;
     line-height: 1.1;
-    color: var(--primary, #1a3a1a);
+    font-variant-numeric: tabular-nums;
   }
 
-  .students-enrollment-metric span {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--primary, #1a3a1a);
-  }
-
-  .students-enrollment-metric small {
-    font-size: 12px;
-    color: var(--muted-foreground, #5a6b52);
-  }
-
-  @media (max-width: 650px) {
-    .students-enrollment-bar {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 12px;
-    }
-
-    .students-enrollment-metrics {
-      flex: none;
-    }
-
-    .students-enrollment-metric:first-child {
-      border-left: none;
-    }
+  .enrollment-source-note {
+    margin: 0;
   }
 
   .student-name-cell {

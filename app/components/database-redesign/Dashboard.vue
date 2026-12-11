@@ -15,6 +15,7 @@
   import {
     latestProjectSemester,
     projectStatusForSemester as getDashboardProjectStatusForSemester,
+    projectStatusesForSemester,
   } from '../projectSemesterStatus'
   import { printAIResult } from './printAIResult'
   import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -24,14 +25,12 @@
     getEditedReportWorkspace,
     projects,
     semesters,
-    teams,
     officialProjectRosters,
     getPartnerById,
     getSemesterLabel,
     getClassStanding,
     getStudentCourse,
     getStudentForSemester,
-    getOfficialProjectRoster,
   } from '../data'
   import StatusBadge from './StatusBadge.vue'
   import SankeyChart from './SankeyChart.vue'
@@ -119,14 +118,14 @@
   const props = defineProps<{ pinnedItems: PinnedItem[]; assistantOnly?: boolean; chartText?: string; chartGrid?: string }>()
   // Use defineEmits to initialize emit.
   const emit = defineEmits<{
-    navigate: [page: string]
+    navigate: [page: string, semester?: string]
     openProject: [projectId: string, semesterId: string]
     openStudent: [studentId: string, semesterId?: string]
     openInsight: [insightId: string]
     togglePin: [item: PinnedItem]
   }>()
   // Use useState to initialize selectedSemester.
-  const selectedSemester = useState<string>('epics-selected-semester', () => 'FA26')
+  const selectedSemester = useState<string>('epics-selected-semester', () => 'all')
 
   // Store printedResult as state so Vue reacts when it changes.
   const printedResult = ref<HTMLElement | null>(null)
@@ -199,17 +198,6 @@
   // Define aiController for the steps below.
   let aiController: AbortController | undefined
   // Define the helper that will toggle aimode.
-  function toggleAIMode() {
-    // Define question for the steps below.
-    const question = searchQuery.value
-    // Call clearAISearch to run this step.
-    clearAISearch()
-    // Update aiMode.value with the value on the right.
-    aiMode.value = !aiMode.value
-    // Update searchQuery.value with the value on the right.
-    searchQuery.value = question
-  }
-  // Define the helper that will clear aisearch.
   function clearAISearch() {
     // Check whether slowSearchTimer before running this branch.
     if (slowSearchTimer) clearTimeout(slowSearchTimer)
@@ -1166,89 +1154,99 @@
       .join(' ')
   }
 
-  // Store selectedDashboardProjectId as state so Vue reacts when it changes.
-  const selectedDashboardProjectId = ref<string | null>(null)
-
-  // Recalculate selectedDashboardProject when the values it reads change.
-  const selectedDashboardProject = computed(
-    () => projects.find((project) => project.id === selectedDashboardProjectId.value) ?? null
-  )
-
-  // Store popupSemester as state so Vue reacts when it changes.
-  const popupSemester = ref('')
-
-  // Recalculate popupTeamSkills when the values it reads change.
-  const popupTeamSkills = computed(() => {
-    // Define project for the steps below.
-    const project = selectedDashboardProject.value
-    // Check whether !project || !popupSemester.value before running this branch.
-    if (!project || !popupSemester.value) return []
-
-    // Define savedSkills for the steps below.
-    const savedSkills = project.semesterDetails?.find(
-      (detail) => detail.semesterId === popupSemester.value
-    )?.teamSkills
-
-    // Check whether savedSkills?.length before running this branch.
-    if (savedSkills?.length) return savedSkills
-
-    // Pass Array.from(new Set(popupStudents.value.flatMap((student) => student.skills))).slice(0, 8) back to the caller.
-    return Array.from(new Set(popupStudents.value.flatMap((student) => student.skills))).slice(0, 8)
-  })
-
-  // Define the helper that will official student id.
-  function officialStudentId(name: string) {
-    // Use students.filter to initialize matches.
-    const matches = students.filter(
-      (student) =>
-        student.name.trim().toLowerCase() === name.trim().toLowerCase() &&
-        student.semesters.includes(popupSemester.value)
-    )
-    // Pass matches.length === 1 ? matches[0]?.id : undefined back to the caller.
-    return matches.length === 1 ? matches[0]?.id : undefined
-  }
-  // Recalculate popupStudents when the values it reads change.
-  const popupStudents = computed(() => {
-    // Check whether !selectedDashboardProject.value || !popupSemester.value before running this branch.
-    if (!selectedDashboardProject.value || !popupSemester.value) {
-      // Pass [] back to the caller.
-      return []
-    }
-
-    // Define studentIds for the steps below.
-    const studentIds = new Set(
-      teams
-        .filter(
-          (team) =>
-            team.projectId === selectedDashboardProject.value!.id &&
-            team.semesterId === popupSemester.value
-        )
-        .flatMap((team) => team.studentIds)
-    )
-
-    // Pass students .map((student) => getStudentForSemester(student, popupSemester.value)) .filter((student) => back to the caller.
-    return students
-      .map((student) => getStudentForSemester(student, popupSemester.value))
-      .filter((student) => studentIds.has(student.id))
-  })
-
-  // Recalculate filteredProjects when the values it reads change.
+  const projectRosterSearch = ref('')
+  const projectRosterStatus = ref('all')
+  const projectRosterPartner = ref('all')
+  const rosterPage = ref(1)
+  const rosterPageSize = 40
+  const projectRosterStatuses = ['New', 'In Progress', 'Completed', 'Paused', 'Dropped']
+  const rosterSemesterLabel = computed(() => selectedSemester.value === 'all'
+    ? 'All Semesters'
+    : semesters.find((term) => term.id === selectedSemester.value)?.label ?? '')
+  const rosterTerm = (project: Project) => selectedSemester.value === 'all'
+    ? latestProjectSemester(project)
+    : selectedSemester.value
+  const rosterStatus = (project: Project) => getDashboardProjectStatusForSemester(project, rosterTerm(project))
+  const rosterPartner = (project: Project) => getPartnerById(project.partnerId)?.name ?? ''
   const filteredProjects = computed(() => {
-    // Check whether aiMode.value before running this branch.
-    if (aiMode.value) return semesterProjects.value
+    const query = projectRosterSearch.value.trim().toLowerCase()
+    return projects.filter((project) =>
+      (selectedSemester.value === 'all' || project.semesters.includes(selectedSemester.value)) &&
+      (projectRosterPartner.value === 'all' || project.partnerId === projectRosterPartner.value) &&
+      (projectRosterStatus.value === 'all' || projectStatusesForSemester(project, rosterTerm(project)).some((status) => status === projectRosterStatus.value)) &&
+      [project.name, rosterPartner(project), project.projectNumber ? '#' + project.projectNumber : '']
+        .some((value) => value.toLowerCase().includes(query))
+    ).sort((a, b) => {
+      const byName = a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' })
+      const byPartner = rosterPartner(a).localeCompare(rosterPartner(b), 'en', { sensitivity: 'base' })
+      const byStatus = projectRosterStatuses.indexOf(rosterStatus(a)) - projectRosterStatuses.indexOf(rosterStatus(b))
+      return byStatus || byPartner || byName
+    })
+  })
+  const rosterPartners = computed(() => {
+    const partnerIds = new Set(projects
+      .filter((project) => selectedSemester.value === 'all' || project.semesters.includes(selectedSemester.value))
+      .map((project) => project.partnerId))
+    return partners.filter((partner) => partnerIds.has(partner.id))
+      .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
+  })
+  const rosterTotalPages = computed(() => Math.max(1, Math.ceil(filteredProjects.value.length / rosterPageSize)))
+  const rosterOffset = computed(() => (rosterPage.value - 1) * rosterPageSize)
+  const visibleRosterProjects = computed(() =>
+    filteredProjects.value.slice(rosterOffset.value, rosterOffset.value + rosterPageSize)
+  )
+  watch([selectedSemester, projectRosterSearch, projectRosterStatus, projectRosterPartner], () => {
+    rosterPage.value = 1
+  })
+  watch(rosterTotalPages, (pages) => { rosterPage.value = Math.min(rosterPage.value, pages) })
+  watch(rosterPartners, (options) => {
+    if (!options.some((partner) => partner.id === projectRosterPartner.value)) projectRosterPartner.value = 'all'
+  })
 
-    // Use searchQuery.value.trim().toLowerCase to initialize query.
+  function clearProjectRoster() {
+    projectRosterSearch.value = ''
+    projectRosterStatus.value = 'all'
+    projectRosterPartner.value = 'all'
+    rosterPage.value = 1
+  }
+
+  function suggestionDistance(query: string, label: string) {
+    const prefix = label.toLowerCase().slice(0, query.length)
+    let previous = Array.from({ length: prefix.length + 1 }, (_, index) => index)
+    for (const [index, letter] of Array.from(query).entries()) {
+      const next = [index + 1]
+      for (const [position, candidate] of Array.from(prefix).entries()) {
+        next.push(Math.min(next[position]! + 1, previous[position + 1]! + 1,
+          previous[position]! + Number(letter !== candidate)))
+      }
+      previous = next
+    }
+    return previous.at(-1) ?? query.length
+  }
+
+  const aiSuggestions = computed(() => {
     const query = searchQuery.value.trim().toLowerCase()
-
-    // Check whether !query before running this branch.
-    if (!query) return semesterProjects.value
-
-    // Pass semesterProjects.value.filter( (project) => project.name.toLowerCase().includes(query) || (getPartne back to the caller.
-    return semesterProjects.value.filter(
-      (project) =>
-        project.name.toLowerCase().includes(query) ||
-        (getPartnerById(project.partnerId)?.name ?? '').toLowerCase().includes(query)
-    )
+    if (query.length < 2 || aiLoading.value || query === resultQuestion.value.trim().toLowerCase()) return []
+    const studentNames = new Set(students.map((student) => student.name))
+    const entities = [...new Set([
+      ...projects.flatMap((project) => [project.name, rosterPartner(project)]),
+      ...studentNames,
+    ])]
+    const exact = entities.filter((name) => name && name.toLowerCase().includes(query))
+    const similar = !exact.length && query.length >= 4 && query.length <= 40
+      ? entities.filter(Boolean).map((name) => ({ name, distance: suggestionDistance(query, name) }))
+        .filter(({ distance }) => distance <= Math.min(3, Math.ceil(query.length / 4)))
+        .sort((a, b) => a.distance - b.distance).slice(0, 3).map(({ name }) => name)
+      : []
+    const matches = [...exact, ...similar].slice(0, 5).map((name) => ({
+      question: studentNames.has(name) ? 'Show student profile for ' + name : 'Show projects and details for ' + name,
+      label: similar.includes(name) ? 'Did you mean ' + name + '?' : name,
+    }))
+    const topics = ['How many projects were completed?', 'Compare enrollment across all semesters',
+      'Show project contacts', 'Show all projects by community partner']
+    return [...matches, ...topics.filter((topic) => query.split(/\s+/).some((word) =>
+      word.length >= 3 && topic.toLowerCase().includes(word)))
+      .map((question) => ({ label: question, question }))].slice(0, 5)
   })
 
   // Recalculate enrollmentSemesterIds when the values it reads change.
@@ -1309,27 +1307,16 @@
     return year * 10 + (termOrder[term] ?? 0)
   }
 
-  // Define the helper that will get dashboard project status.
-  function getDashboardProjectStatus(project: Project): Project['status'] {
-    // Define semesterId for the steps below.
-    const semesterId =
-      selectedSemester.value === 'all' ? latestProjectSemester(project) : selectedSemester.value
-
-    // Pass getDashboardProjectStatusForSemester(project, semesterId) back to the caller.
-    return getDashboardProjectStatusForSemester(project, semesterId)
-  }
-
   // Recalculate displayedStudents when the values it reads change.
   const displayedStudents = computed(() =>
     semesterStudents.value
       .map((student) => ({ ...student, recordId: student.id }))
       .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }))
   )
-  // Recalculate recentSemesterEnrollment when the values it reads change.
-  const recentSemesterEnrollment = computed(() =>
+  // Recalculate semesterEnrollment when the values it reads change.
+  const semesterEnrollment = computed(() =>
     [...semesters]
       .sort((a, b) => semesterOrder(b.id) - semesterOrder(a.id))
-      .slice(0, 3)
       .map((semester) => ({
         ...semester,
         count: students.filter((student) => student.semesters.includes(semester.id)).length,
@@ -1339,45 +1326,25 @@
   // Recalculate enrollmentCount when the values it reads change.
   const enrollmentCount = computed(() => semesterStudents.value.length)
 
-  // Recalculate newProjectsCount when the values it reads change.
-  const newProjectsCount = computed(() => {
-    // Check whether selectedSemester.value === 'all' before running this branch.
-    if (selectedSemester.value === 'all') {
-      // Pass projects.length back to the caller.
-      return projects.length
-    }
-
-    // Pass semesterProjects.value.filter( (project) => getDashboardProjectStatusForSemester(project, selectedSe back to the caller.
-    return semesterProjects.value.filter(
-      (project) => getDashboardProjectStatusForSemester(project, selectedSemester.value) === 'New'
+  const newProjectsCount = computed(() =>
+    semesterProjects.value.filter((project) =>
+      projectStatusesForSemester(project, selectedSemester.value).includes('New')
     ).length
-  })
+  )
 
-  // Recalculate activeProjectsCount when the values it reads change.
-  const activeProjectsCount = computed(
-    () =>
-      semesterProjects.value.filter((project) => {
-        // Check whether selectedSemester.value === 'all' before running this branch.
-        if (selectedSemester.value === 'all') {
-          // Pass project.semesters.some((semesterId) => { const status = getDashboardProjectStatusForSemester(project back to the caller.
-          return project.semesters.some((semesterId) => {
-            // Use getDashboardProjectStatusForSemester to initialize status.
-            const status = getDashboardProjectStatusForSemester(project, semesterId)
-
-            // Pass status === 'New' || status === 'In Progress' back to the caller.
-            return status === 'New' || status === 'In Progress'
-          })
-        }
-
-        // Use getDashboardProjectStatus to initialize status.
-        const status = getDashboardProjectStatus(project)
-
-        // Pass status === 'New' || status === 'In Progress' back to the caller.
-        return status === 'New' || status === 'In Progress'
-      }).length
+  const activeProjectsCount = computed(() =>
+    semesterProjects.value.filter((project) => {
+      const terms = selectedSemester.value === 'all' ? project.semesters : [selectedSemester.value]
+      return terms.some((term) => projectStatusesForSemester(project, term)
+        .some((status) => status === 'New' || status === 'In Progress'))
+    }).length
   )
 
   // Recalculate stats when the values it reads change.
+  const catalogProjectCount = computed(() =>
+    new Set(projects.flatMap((project) => project.projectNumber == null ? [] : [project.projectNumber])).size
+  )
+
   const stats = computed(() => [
     {
       label: selectedSemester.value === 'all' ? 'Unique Students' : 'Enrolled Students',
@@ -1389,11 +1356,11 @@
       tone: 'accent',
     },
     {
-      label: 'Active Projects',
-      value: activeProjectsCount.value,
+      label: selectedSemester.value === 'all' ? 'Catalog Projects' : 'Active Projects',
+      value: selectedSemester.value === 'all' ? catalogProjectCount.value : activeProjectsCount.value,
       sub:
         selectedSemester.value === 'all'
-          ? `${newProjectsCount.value} projects started across the program`
+          ? `${projects.length} project and team entries`
           : `${newProjectsCount.value} new this semester`,
       tone: 'green',
     },
@@ -1491,7 +1458,7 @@
 </script>
 
 <template>
-  <div class="page-shell">
+  <div class="page-shell" :class="{ 'assistant-shell': assistantOnly }">
     <div v-if="!assistantOnly" class="page-header">
       <div>
         <h1 class="page-title">EPICS Program Dashboard</h1>
@@ -1509,7 +1476,7 @@
           <span>Dashboard semester</span>
           <select v-model="selectedSemester">
             <option value="all">All Semesters</option>
-            <option v-for="semester in semesters" :key="semester.id" :value="semester.id">
+            <option v-for="semester in [...semesters].reverse()" :key="semester.id" :value="semester.id">
               {{ semester.label }}
             </option>
           </select>
@@ -1518,10 +1485,10 @@
     </div>
 
     <div
+      class="dashboard-search"
       style="
         display: flex;
         align-items: center;
-        margin-bottom: 24px;
         border: 1px solid #8ca5bf;
         border-radius: 10px;
         overflow: hidden;
@@ -1552,35 +1519,22 @@
         @click="runAISearch"
         style="margin-right: 8px"
       >
-        {{ aiLoading ? 'Searching...' : 'Ask AI' }}
+        {{ aiLoading ? 'Searching...' : 'Search' }}
       </button>
       <button
         type="button"
         class="secondary-button"
         aria-label="Clear dashboard search"
         style="margin-right: 8px"
-        @click="clearAISearch"
+        @click="clearAISearch(); selectedSemester = 'all'; clearProjectRoster()"
       >
         Clear
       </button>
 
-      <button
-        type="button"
-        @click="toggleAIMode"
-        :aria-pressed="aiMode"
-        :style="{
-          background: aiMode ? '#075b91' : 'var(--secondary)',
-          color: aiMode ? '#ffffff' : 'var(--foreground, #374151)',
-          border: 'none',
-          borderRadius: '20px',
-          padding: '8px 14px',
-          marginRight: '6px',
-          cursor: 'pointer',
-          whiteSpace: 'nowrap',
-        }"
-      >
-        AI Mode
-      </button>
+    </div>
+    <div v-if="aiSuggestions.length" class="filter-bar" aria-label="Suggested AI searches">
+      <button v-for="suggestion in aiSuggestions" :key="suggestion.question" type="button"
+        class="secondary-button" @click="askSuggestion(suggestion.question)">{{ suggestion.label }}</button>
     </div>
 
     <div
@@ -2197,28 +2151,29 @@
         <div class="metric-sub">{{ stat.sub }}</div>
       </div>
 
-      <section v-if="selectedSemester === 'all'" class="stat-card metric-card">
-        <h2 class="metric-label">Enrollment by Semester</h2>
-        <dl style="display:grid;gap:8px;margin-top:10px">
-          <div v-for="semester in recentSemesterEnrollment" :key="semester.id" style="display:flex;justify-content:space-between;gap:8px">
-            <dt>{{ semester.label }}</dt><dd class="mono">{{ semester.count }}</dd>
-          </div>
-        </dl>
-      </section>
+
       <div class="stat-card metric-card course-enrollment-card">
         <div class="metric-label">EPICS Course Enrollment</div>
-        <p v-if="selectedSemester === 'all'" class="metric-sub">Unique students per course. Students may appear in both courses.</p>
-        <p v-if="unknownCourseCount" class="metric-sub">Course not listed in the source records for {{ unknownCourseCount }} {{ unknownCourseCount === 1 ? 'student' : 'students' }}. Included in enrollment totals.</p>
-
         <div class="course-enrollment-split">
           <div v-for="course in courseStats" :key="course.label" class="course-enrollment-item">
             <div class="metric-value" :class="`metric-${course.tone}`">
               {{ course.value }}
             </div>
-            <div class="metric-label">{{ course.label }} Students</div>
+            <div class="metric-label">{{ course.label }}</div>
           </div>
         </div>
+        <p v-if="selectedSemester === 'all'" class="metric-sub">Unique students per course. A student can appear in more than one course.</p>
+        <p v-if="unknownCourseCount" class="metric-sub">Enrollment totals include {{ unknownCourseCount }} {{ unknownCourseCount === 1 ? 'student' : 'students' }} with a missing course record.</p>
       </div>
+      <section class="stat-card metric-card enrollment-by-semester">
+        <h2 class="metric-label">Enrollment by Semester</h2>
+        <dl tabindex="0" aria-label="Enrollment counts by semester">
+          <div v-for="semester in semesterEnrollment" :key="semester.id">
+            <dt>{{ semester.label }}</dt>
+            <dd class="mono">{{ semester.count }}</dd>
+          </div>
+        </dl>
+      </section>
     </div>
 
     <section v-if="pinnedItems.length > 0" class="stat-card pinned-section">
@@ -2254,10 +2209,28 @@
       <section class="stat-card dashboard-panel">
         <div class="panel-heading">
           <div>
-            <h2>{{ selectedSemester === 'all' ? 'All Projects' : 'Projects This Semester' }}</h2>
-            <p>{{ selectedSemesterLabel }} project roster · Project name A–Z</p>
+            <h2>Projects</h2>
+            <p>{{ rosterSemesterLabel }} · {{ filteredProjects.length }} project entries</p>
           </div>
-          <button class="text-button" @click="emit('navigate', 'projects')">View projects</button>
+          <button type="button" class="text-button" @click="emit('navigate', 'projects', selectedSemester)">
+            {{ selectedSemester === 'all' ? 'View All Projects' : 'View ' + rosterSemesterLabel + ' Projects' }}
+          </button>
+        </div>
+        <div class="filter-bar" style="padding: 0 16px 12px; flex-wrap: wrap">
+          <input v-model="projectRosterSearch" type="search" aria-label="Search project roster" placeholder="Search projects or partners">
+          <select v-model="selectedSemester" aria-label="Project roster semester">
+            <option value="all">All Semesters</option>
+            <option v-for="term in [...semesters].reverse()" :key="term.id" :value="term.id">{{ term.label }}</option>
+          </select>
+          <select v-model="projectRosterStatus" aria-label="Project roster status">
+            <option value="all">All Statuses</option>
+            <option v-for="status in projectRosterStatuses" :key="status" :value="status">{{ status === 'Dropped' ? 'Withdraw' : status }}</option>
+          </select>
+          <select v-model="projectRosterPartner" aria-label="Project roster community partner">
+            <option value="all">All Community Partners</option>
+            <option v-for="partner in rosterPartners" :key="partner.id" :value="partner.id">{{ partner.name }}</option>
+          </select>
+          <button type="button" class="secondary-button" @click="clearProjectRoster">Clear</button>
         </div>
         <table class="data-table">
           <thead>
@@ -2269,17 +2242,12 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="project in filteredProjects.slice(0, 10)" :key="project.id">
+            <tr v-for="project in visibleRosterProjects" :key="project.id">
               <td>
                 <button
                   class="record-link"
-                  @click="
-                    selectedDashboardProjectId = project.id;
-                    popupSemester =
-                      selectedSemester !== 'all' && project.semesters.includes(selectedSemester)
-                        ? selectedSemester
-                        : (project.semesters[project.semesters.length - 1] ?? '')
-                  "
+                  type="button"
+                  @click="emit('openProject', project.id, rosterTerm(project))"
                 >
                   <span v-if="project.projectNumber" class="mono"
                     >#{{ project.projectNumber }}</span
@@ -2288,7 +2256,7 @@
                 </button>
               </td>
               <td class="muted-cell">{{ getPartnerById(project.partnerId)?.name }}</td>
-              <td><StatusBadge :status="getDashboardProjectStatus(project)" /></td>
+              <td><StatusBadge v-for="status in projectStatusesForSemester(project, rosterTerm(project))" :key="status" :status="status" /></td>
               <td>
                 <button
                   class="pin-button"
@@ -2310,200 +2278,16 @@
             <tr v-if="!filteredProjects.length">
               <td colspan="4" class="empty-cell">No projects recorded for this selection.</td>
             </tr>
-            <tr v-else-if="filteredProjects.length > 10">
-              <td colspan="4" class="empty-cell">
-                {{ filteredProjects.length - 10 }} more projects available in the Projects view.
-              </td>
-            </tr>
           </tbody>
         </table>
+        <nav v-if="filteredProjects.length" class="roster-pagination" aria-label="Project roster pages">
+          <span aria-live="polite">
+            {{ rosterOffset + 1 }}–{{ rosterOffset + visibleRosterProjects.length }} of {{ filteredProjects.length }} projects
+          </span>
+          <button type="button" class="secondary-button" :disabled="rosterPage === 1" @click="rosterPage--">Previous</button>
+          <button type="button" class="secondary-button" :disabled="rosterPage === rosterTotalPages" @click="rosterPage++">Next</button>
+        </nav>
       </section>
-    </div>
-    <div
-      v-if="selectedDashboardProject"
-      style="
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.55);
-        z-index: 1000;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 20px;
-      "
-      @click.self="selectedDashboardProjectId = null"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Project details"
-        style="
-          background: var(--card, #ffffff);
-          color: var(--primary, #1a3a1a);
-          width: 100%;
-          max-width: 850px;
-          max-height: 90vh;
-          overflow-y: auto;
-          border-radius: 12px;
-          padding: 28px;
-        "
-      >
-        <div
-          style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px"
-        >
-          <div>
-            <h2 style="font-size: 22px; font-weight: 700">
-              {{ selectedDashboardProject.name }}
-            </h2>
-            <p style="color: var(--muted-foreground, #5a6b52); margin-top: 6px">
-              {{ getPartnerById(selectedDashboardProject.partnerId)?.name }}
-            </p>
-          </div>
-
-          <button class="secondary-button" @click="selectedDashboardProjectId = null">Close</button>
-        </div>
-
-        <p style="margin-top: 20px">
-          {{ selectedDashboardProject.description }}
-        </p>
-
-        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px">
-          <button
-            v-for="semesterId in selectedDashboardProject.semesters"
-            :key="semesterId"
-            class="secondary-button"
-            :style="popupSemester === semesterId ? { background: 'var(--primary)', color: 'var(--primary-foreground)' } : {}"
-            @click="popupSemester = semesterId"
-          >
-            {{ getSemesterLabel(semesterId) }}
-          </button>
-        </div>
-
-        <div style="margin-top: 24px">
-          <h3 style="font-weight: 700; margin-bottom: 12px">Semester Status</h3>
-
-          <StatusBadge
-            :status="getDashboardProjectStatusForSemester(selectedDashboardProject, popupSemester)"
-          />
-        </div>
-
-        <div style="margin-top: 24px">
-          <h3 style="font-weight: 700; margin-bottom: 12px">
-            Student Roster - {{ getSemesterLabel(popupSemester) }}
-          </h3>
-
-          <div
-            v-for="student in getOfficialProjectRoster(selectedDashboardProject.id, popupSemester)"
-            :key="`official-${student.name}`"
-            style="padding: 10px 0; border-bottom: 1px solid var(--border, #e2e8dc)"
-          >
-            <template v-if="officialStudentId(student.name)">
-              <button type="button" class="record-link" @click="emit('openStudent', officialStudentId(student.name)!, popupSemester)">{{ student.name }}</button>
-            </template>
-            <strong v-else>{{ student.name }}</strong>
-            <div style="font-size: 13px; color: var(--muted-foreground, #5a6b52)">{{ student.major }}</div>
-          </div>
-
-          <div
-            v-for="student in popupStudents"
-            :key="student.id"
-            style="padding: 10px 0; border-bottom: 1px solid var(--border, #e2e8dc)"
-          >
-            <button type="button" class="record-link" @click="emit('openStudent', student.id, popupSemester)">{{ student.name }}</button>
-            <div style="font-size: 13px; color: var(--muted-foreground, #5a6b52)">{{ student.major }}</div>
-          </div>
-
-          <p
-            v-if="
-              popupStudents.length === 0 &&
-              !getOfficialProjectRoster(selectedDashboardProject.id, popupSemester).length
-            "
-            style="color: var(--muted-foreground, #5a6b52)"
-          >
-            No student assignments recorded for this semester.
-          </p>
-        </div>
-
-        <div style="margin-top: 24px">
-          <h3 style="font-weight: 700; margin-bottom: 8px">Status Notes</h3>
-
-          <p style="color: var(--muted-foreground, #5a6b52)">
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.statusNote || 'No status notes recorded.'
-            }}
-          </p>
-        </div>
-
-        <div style="margin-top: 24px">
-          <h3 style="font-weight: 700; margin-bottom: 8px">Community Partner Contact</h3>
-
-          <div style="font-weight: 600">
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.contactName || 'Not Provided'
-            }}
-          </div>
-
-          <div style="font-size: 13px; color: var(--muted-foreground, #5a6b52); margin-top: 4px">
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.contactEmail || ''
-            }}
-          </div>
-
-          <div style="font-size: 13px; color: var(--muted-foreground, #5a6b52); margin-top: 4px">
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.contactPhone || ''
-            }}
-          </div>
-
-          <p style="font-size: 12px; color: var(--muted-foreground, #5a6b52); margin-top: 6px">
-            Contact for {{ getSemesterLabel(popupSemester) }}
-          </p>
-        </div>
-
-        <div style="margin-top: 24px">
-          <h3 style="font-weight: 700; margin-bottom: 8px">Project Mentor</h3>
-
-          <p>
-            {{
-              selectedDashboardProject.semesterDetails?.find(
-                (detail) => detail.semesterId === popupSemester
-              )?.mentorName || 'Not Assigned'
-            }}
-          </p>
-        </div>
-
-        <div style="margin-top: 24px">
-          <h3 style="font-weight: 700; margin-bottom: 12px">Team Skills</h3>
-
-          <div style="display: flex; gap: 8px; flex-wrap: wrap">
-            <span
-              v-for="skill in popupTeamSkills"
-              :key="skill"
-              style="
-                background: #edf5e8;
-                color: var(--primary, #1a3a1a);
-                padding: 6px 12px;
-                border-radius: 16px;
-                font-size: 13px;
-              "
-            >
-              {{ skill }}
-            </span>
-          </div>
-
-          <p v-if="popupTeamSkills.length === 0" style="color: var(--muted-foreground, #5a6b52)">
-            No skills added for this semester.
-          </p>
-        </div>
-      </div>
     </div>
     <div style="margin-top:24px;display:flex;justify-content:flex-end">
       <button class="secondary-button" @click="emit('navigate', 'settings')">Customize Appearance</button>
@@ -2512,28 +2296,81 @@
   </div>
 </template>
 <style scoped>
+  .assistant-shell {
+    padding-bottom: 10px;
+  }
+
+  .dashboard-search {
+    margin-bottom: 24px;
+  }
+
+  .assistant-shell .dashboard-search {
+    margin-bottom: 8px;
+  }
+
+  .dashboard-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+
+  @media (max-width: 540px) {
+    .dashboard-stats {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .enrollment-by-semester dl {
+    max-height: 12rem;
+    overflow-y: auto;
+    padding-right: 6px;
+    margin: 8px 0 0;
+  }
+
+  .enrollment-by-semester dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 3px 0;
+  }
+
+  .roster-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
   .course-enrollment-card {
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    gap: 8px;
   }
 
-  .course-enrollment-card > .metric-label {
-    margin-bottom: 12px;
+  .course-enrollment-card p {
+    margin: 0;
   }
 
   .course-enrollment-split {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+    gap: 8px 12px;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
   }
 
   .course-enrollment-item {
     min-width: 0;
-    text-align: center;
-    padding: 4px 12px;
   }
 
-  .course-enrollment-item + .course-enrollment-item {
-    border-left: 1px solid var(--border, #d9e2d9);
+  .course-enrollment-item .metric-value {
+    font-size: 22px;
+    line-height: 1.1;
+    margin-bottom: 2px;
+  }
+
+  .course-enrollment-item .metric-label {
+    white-space: nowrap;
   }
 </style>

@@ -25,6 +25,11 @@ export function normalizeQuestionText(question: string): string {
     grahp: 'graph', grahps: 'graphs', coruse: 'course', cuorse: 'course',
     maojr: 'major', maor: 'major', geneder: 'gender', gendre: 'gender',
     ethincity: 'ethnicity', ethncity: 'ethnicity', parnter: 'partner', partnre: 'partner',
+    compelted: 'completed', completd: 'completed', compeleted: 'completed',
+    projetcs: 'projects', proejct: 'project', porject: 'project', porjects: 'projects',
+    semsester: 'semester', seemster: 'semester', sesmter: 'semester',
+    enorllemtn: 'enrollment', enrollemnt: 'enrollment', studetn: 'student', studnet: 'student',
+    conatct: 'contact', contatcs: 'contacts', detials: 'details', infro: 'info',
   }
   // Update question with the value on the right.
   question=question.normalize('NFKC').replace(/\b(sprng|sprign|sprin|spring|flal|falll|faal|fal|fall|summr|sumemr|summer)\s*[-']?(20\d{2}|\d{2})\b/gi,(_,term:string,year:string)=>`${corrections[term.toLowerCase()]??term} ${year}`).replace(/\b(20\d{2})\s*(sprng|sprign|sprin|spring|flal|falll|faal|fal|fall|summr|sumemr|summer)\b/gi,(_,year:string,term:string)=>`${year} ${corrections[term.toLowerCase()]??term}`)

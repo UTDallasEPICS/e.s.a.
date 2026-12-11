@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { normalizeMajorLabel } from '../majorLabels'
   /**
    * Purpose
    * Summarize enrollment and demographics and export a configurable PDF.
@@ -104,7 +105,7 @@
   // Store timeframeMode as state so Vue reacts when it changes.
   const timeframeMode = ref<'all' | 'single' | 'range'>('single')
   // Use useState to initialize semFilter.
-  const semFilter = useState<string>('epics-selected-semester', () => 'FA26')
+  const semFilter = useState<string>('epics-selected-semester', () => 'all')
   // Store rangeStart as state so Vue reacts when it changes.
   const rangeStart = ref('SP26')
   // Store rangeEnd as state so Vue reacts when it changes.
@@ -399,8 +400,8 @@
     const counts: Record<string, number> = {}
     // Call filteredStudents.value.forEach to run this step.
     filteredStudents.value.forEach((s) => {
-      // Update counts[s.major] with the value on the right.
-      counts[s.major] = (counts[s.major] ?? 0) + 1
+      const major = normalizeMajorLabel(s.major)
+      counts[major] = (counts[major] ?? 0) + 1
     })
     // Pass Object.entries(counts).sort((a, b) => b[1] - a[1]) back to the caller.
     return Object.entries(counts).sort((a, b) => b[1] - a[1])

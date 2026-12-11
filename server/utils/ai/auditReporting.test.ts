@@ -39,7 +39,7 @@ test('all preference rows remain accessible and missing contact/mentor values ar
  // Call assert.equal to run this step.
  assert.equal(executeAcademicPlan({source:'preferences',view:'count'},['Spring 2026','Fall 2026']).result.rows[0]?.values.preferences,baseline.choices.length)
  // Call assert.ok to run this step.
- assert.ok(academicRows('contacts').every(r=>String(r.effectivePeriod).includes('Not supplied')))
+ assert.ok(academicRows('contacts').filter(r=>r.semester).every(r=>String(r.effectivePeriod).includes('Not supplied')))
  // Call assert.ok to run this step.
  assert.ok(academicRows('mentors').every(r=>r.mentorName))
  // Call assert.equal to run this step.
@@ -89,7 +89,7 @@ test('percentage shares use all matched groups before pagination and never becom
  // Define row for the steps below.
  const row=response.result.rows[0]!
  // Call assert.equal to run this step.
- assert.equal(row.values[share.key],Number(row.values.students)/159*100)
+ assert.equal(row.values[share.key],Number(row.values.students)/165*100)
  // Define v for the steps below.
  const v=normalizeV1Response(response)!
  // Call assert.equal to run this step.
@@ -112,11 +112,11 @@ test('differences, percentages, zero denominators and percent growth use explici
  // Use executeAcademicPlan to initialize diff.
  const diff=executeAcademicPlan({source:'students',view:'count',metrics,calculations:[{function:'difference',numerator:'fall',denominator:'spring',alias:'difference'}]},['Spring 2026','Fall 2026'])
  // Call assert.equal to run this step.
- assert.equal(diff.result.rows[0]?.values.difference,9)
+ assert.equal(diff.result.rows[0]?.values.difference,15)
  // Use executeAcademicPlan to initialize growth.
  const growth=executeAcademicPlan({source:'students',view:'count',metrics,calculations:[{function:'percentChange',numerator:'fall',denominator:'spring',alias:'growth'}]},['Spring 2026','Fall 2026'])
  // Call assert.equal to run this step.
- assert.equal(growth.result.rows[0]?.values.growth,6)
+ assert.equal(growth.result.rows[0]?.values.growth,10)
  // Use executeAcademicPlan to initialize zero.
  const zero=executeAcademicPlan({source:'students',view:'count',metrics:[{function:'count',alias:'all',hidden:true},{function:'count',alias:'none',hidden:true,filters:[{field:'studentName',operator:'eq',value:'no such recorded student'}]}],calculations:[{function:'percentage',numerator:'all',denominator:'none',alias:'percent'}]},['Fall 2026'])
  // Call assert.equal to run this step.
@@ -131,7 +131,7 @@ test('two-project, demographic and OR comparisons stay within requested populati
  // Use executeAcademicPlan to initialize genders.
  const genders=executeAcademicPlan({source:'students',view:'chart',groupBy:['semester','gender'],chartType:'stackedBar'},['Spring 2026','Fall 2026'])
  // Call assert.equal to run this step.
- assert.equal(normalizeV1Response(genders)?.chart?.series.reduce((n,s)=>n+s.values.reduce((a,b)=>a+b,0),0),309)
+ assert.equal(normalizeV1Response(genders)?.chart?.series.reduce((n,s)=>n+s.values.reduce((a,b)=>a+b,0),0),315)
  // Use executeAcademicPlan to initialize or.
  const or=executeAcademicPlan({source:'students',view:'count',orFilters:[[{field:'classYear',operator:'eq',value:'Freshman'}],[{field:'classYear',operator:'eq',value:'Senior'}]]},['Fall 2026'])
  // Call assert.ok to run this step.
@@ -146,11 +146,11 @@ test('result pages expose every matching row without silent truncation',()=>{
  // Use executeAcademicPlan to initialize a.
  const a=executeAcademicPlan(plan,['Fall 2026']),b=executeAcademicPlan({...plan,offset:100},['Fall 2026'])
  // Call assert.equal to run this step.
- assert.equal(a.result.totalRows,159);assert.equal(a.result.rows.length,100);assert.equal(b.result.rows.length,59);assert.equal(b.result.hasMore,false)
+ assert.equal(a.result.totalRows,165);assert.equal(a.result.rows.length,100);assert.equal(b.result.rows.length,65);assert.equal(b.result.hasMore,false)
  // Call assert.equal to run this step.
- assert.equal(new Set([...a.result.rows,...b.result.rows].map(r=>r.key)).size,159)
+ assert.equal(new Set([...a.result.rows,...b.result.rows].map(r=>r.key)).size,165)
  // Call assert.equal to run this step.
- assert.equal(executeAcademicPlan({...plan,limit:1000},['Spring 2026','Fall 2026']).result.rows.length,309)
+ assert.equal(executeAcademicPlan({...plan,limit:1000},['Spring 2026','Fall 2026']).result.rows.length,315)
 })
 // Call test to run this step.
 test('conversations are owner-isolated and retain safe actual result context',()=>{
@@ -227,9 +227,9 @@ test('limited composition charts retain the full population denominator',()=>{
  // Call assert.deepEqual to run this step.
  assert.deepEqual(view.chart?.labels,['EPCS 2200','Other matching groups'])
  // Call assert.equal to run this step.
- assert.equal(view.chart?.series[0]?.values.reduce((a,b)=>a+b,0),159)
+ assert.equal(view.chart?.series[0]?.values.reduce((a,b)=>a+b,0),165)
  // Call assert.equal to run this step.
- assert.equal(result.result.rows[0]?.values.__share_students,108/159*100)
+ assert.equal(result.result.rows[0]?.values.__share_students,111/165*100)
 })
 // Call test to run this step.
 test('summary calculations expose the requested percentage and supporting counts',()=>{
@@ -238,5 +238,5 @@ test('summary calculations expose the requested percentage and supporting counts
  // Call assert.equal to run this step.
  assert.equal(result.result.kind,'aggregate')
  // Call assert.deepEqual to run this step.
- assert.deepEqual(normalizeV1Response(result)?.summary,{label:'Growth',value:6,unit:'percent'})
+ assert.deepEqual(normalizeV1Response(result)?.summary,{label:'Growth',value:10,unit:'percent'})
 })

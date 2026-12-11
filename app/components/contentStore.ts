@@ -12,7 +12,7 @@
  * Load the dependencies → define the file’s rules or helpers → expose them for other files to use.
  */
 import { ref } from 'vue'
-import { officialProjectRosters, projects, students, teams } from './data'
+import { officialProjectRosters, partners, projects, students, teams } from './data'
 import type { Project, Student } from './data'
 
 export type RecoveryItem =
@@ -70,6 +70,19 @@ const addedStudents = load<Student[]>('epics-added-students', [])
 // Use load to initialize addedProjects.
 const addedProjects = load<Project[]>('epics-added-projects', [])
 // Use load to initialize studentOverrides.
+const partnerEmailOverrides = load<Record<string, string>>('epics-partner-emails', {})
+for (const partner of partners) {
+  if (Object.hasOwn(partnerEmailOverrides, partner.id)) partner.email = partnerEmailOverrides[partner.id]!
+}
+
+export function updatePartnerEmail(partnerId: string, email: string) {
+  const partner = partners.find((item) => item.id === partnerId)
+  if (!partner) return
+  partner.email = email.trim()
+  partnerEmailOverrides[partnerId] = partner.email
+  verifiedStorageSet('epics-partner-emails', JSON.stringify(partnerEmailOverrides))
+}
+
 const studentOverrides = load<Record<string, Partial<Student>>>('epics-student-overrides', {})
 // Use load to initialize projectOverrides.
 const projectOverrides = load<Record<string, Partial<Project>>>('epics-project-overrides', {})

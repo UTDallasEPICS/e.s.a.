@@ -186,8 +186,115 @@ export function localLookup(question: string): unknown | undefined {
     .replace(/[?!.,]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+  const directoryContact = academicRows('contacts').find((row) =>
+    row.semester === '' && (q === String(row.partner).toLowerCase() ||
+      (/\b(?:contact|email)\b/.test(q) && q.includes(String(row.partner).toLowerCase())))
+  )
+  if (directoryContact) {
+    return {
+      source: 'contacts', view: 'list',
+      select: ['partner', 'contactName', 'contactEmail', 'effectivePeriod'],
+      filters: [{ field: 'partner', operator: 'eq', value: directoryContact.partner }],
+    }
+  }
+  if (/average for completion|workbook completion|semesters to completion|semesters reported/.test(q)) {
+    const fields = ['semestersToCompletion', 'semestersReported']
+    const projects = academicRows('projects')
+    const project = projects.filter((row) => row.workbookTitle).find((row) =>
+      [row.project, row.workbookTitle].some((name) => {
+        const label = String(name).toLowerCase().replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim()
+        return label && q.includes(label)
+      })
+    )
+    const number = q.match(/(?:project\s*#?|#)\s*(\d+)/)?.[1]
+    const filters = number || project
+      ? [{ field: 'projectNumber', operator: 'eq', value: Number(number ?? project?.projectNumber) }]
+      : []
+    if (/\b(?:average|mean)\b/.test(q) && !/average for completion/.test(q)) {
+      return {
+        source: 'projects', view: 'count', filters,
+        metrics: [{ function: 'avg', field: 'semestersToCompletion', alias: 'averageSemestersToCompletion' }],
+      }
+    }
+    return {
+      source: 'projects', view: 'list', limit: 100, filters,
+      select: ['project', 'projectNumber', 'workbookTitle', 'workbookPartner', ...fields],
+      orFilters: fields.map((field) => [{ field, operator: 'isNotEmpty' }]),
+      orderBy: { field: 'projectNumber', direction: 'asc' },
+    }
+  }
   // Handle straightforward semester comparisons locally so the model cannot drop a term.
   const term = '(?:(?:spring|summer|fall) (?:20)?\\d{2}|(?:sp|su|fa)\\d{2})'
+  const studentQuery = q.replace(/^(?:show (?:the )?student profile for|show (?:me )?details (?:for|about)|tell me about|look up|student) /, '')
+  const studentName = academicRows('students').find((row) =>
+    normalizeQuestionText(String(row.studentName)).toLowerCase().replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim() === studentQuery
+  )?.studentName
+  if (studentName) {
+    return {
+      source: 'students',
+      view: 'list',
+      select: ['studentName', 'email', 'semester', 'major', 'classYear', 'course', 'project', 'partner', 'skills', 'participation'],
+      filters: [{ field: 'studentName', operator: 'eq', value: studentName }],
+      orderBy: { field: 'semester', direction: 'desc' },
+    }
+  }
+  const projectRows = academicRows('projects')
+  const studentWorkQuestion = /\b(?:working on|worked on|how long|how many semesters|assignments|project history)\b/.test(q)
+  if (studentWorkQuestion) {
+    const namedStudents = [...new Set(academicRows('students').filter((row) =>
+      q.includes(String(row.studentName).toLowerCase())
+    ).map((row) => row.studentName))]
+    if (namedStudents.length === 1) {
+      const student = namedStudents[0]!
+      const duration = /\b(?:how long|how many semesters)\b/.test(q)
+      const projectNames = [...new Set(projectRows.map((row) => String(row.project)))]
+        .filter((name) => q.includes(name.toLowerCase()))
+      const filters = [{ field: 'studentName', operator: 'eq', value: student },
+        ...(projectNames.length === 1 ? [{ field: 'project', operator: 'eq', value: projectNames[0] }] : [])]
+      if (duration && new Set(academicRows('students').filter((row) => row.studentName === student).map((row) => row.studentId)).size === 1) {
+        return {
+          source: 'assignments', view: 'summary', groupBy: ['project'],
+          metrics: [{ function: 'countDistinct', field: 'semester', alias: 'recordedSemesters' }],
+          filters,
+        }
+      }
+      if (!duration) {
+        return {
+          source: 'assignments', view: 'list',
+          select: ['studentName', 'project', 'semester', 'partner', 'course', 'projectStatus', 'mentorName'],
+          filters, orderBy: { field: 'semester', direction: 'desc' },
+        }
+      }
+    }
+  }
+  const mentorDirectory = /^(?:(?:show|list) (?:me )?(?:all )?(?:the )?)?project mentors$/.test(q)
+  const contactDirectory = /^(?:(?:show|list) (?:me )?(?:all )?(?:the )?)?project contacts$/.test(q)
+  if (mentorDirectory || contactDirectory) {
+    return {
+      source: 'projects', view: 'list',
+      select: mentorDirectory
+        ? ['mentorName', 'mentorEmail', 'project', 'semester', 'partner']
+        : ['project', 'semester', 'partner', 'contactName', 'contactEmail', 'contactPhone'],
+      filters: [{ field: mentorDirectory ? 'mentorName' : 'contactName', operator: 'isNotEmpty' }],
+      orderBy: { field: 'semester', direction: 'desc' }, limit: 1000,
+    }
+  }
+  const partners = [...new Set(projectRows.map((row) => String(row.partner)))].filter(Boolean)
+  const namedPartner = partners.find((partner) => {
+    const name = normalizeQuestionText(partner).toLowerCase().replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim()
+    return q === name || q === 'show projects and details for ' + name ||
+      q === 'show all projects for ' + name || q === 'list all projects for ' + name
+  })
+  if (namedPartner) {
+    return {
+      source: 'projects',
+      view: 'list',
+      select: ['project', 'projectNumber', 'partner', 'semester', 'projectStatus', 'description', 'teamSize', 'contactName', 'contactEmail', 'mentorName'],
+      filters: [{ field: 'partner', operator: 'eq', value: namedPartner }],
+      orderBy: { field: 'semester', direction: 'desc' },
+      limit: 1000,
+    }
+  }
   const enrollmentReflection = q.match(new RegExp(
     '^(?:give me |show me |write )?(?:a )?(?:written )?(?:reflection|summary) (?:on |of )?' +
     '(?:student enrollment|student counts?|number of students) from ' + term +
@@ -267,6 +374,14 @@ export function localLookup(question: string): unknown | undefined {
   )
   // Check whether names.length === 1 before running this branch.
   if (names.length === 1) {
+    if (/\b(?:contact|contacts|mentor|mentors)\b/.test(q)) {
+      return {
+        source: 'projects', view: 'list',
+        select: ['project', 'semester', 'partner', 'contactName', 'contactEmail', 'contactPhone', 'mentorName', 'mentorEmail'],
+        filters: [{ field: 'project', operator: 'eq', value: names[0] }],
+        orderBy: { field: 'semester', direction: 'desc' },
+      }
+    }
     if (/^(?:who|which|what)\b/.test(q) && /\bpartner\b/.test(q) && /\b(?:for|of)\b/.test(q)) {
       const asksForTeamSize = /\b(?:how many students|number of students|team size)\b/.test(q)
       const additionalRequest = q.match(/\band\s+(?:also\s+)?(?:who|which|what|when|where|why|how|show|include|list)\b.*/)
@@ -305,6 +420,23 @@ export function localLookup(question: string): unknown | undefined {
     )
     .replace(/\s+/g, ' ')
     .trim()
+  const statusWords = 'completed|complete|finished|new|in progress|progress|returning|active|paused|on hold|withdrawn|withdraw|dropped'
+  const statusCount = clean.match(new RegExp(
+    '^(?:how many|count|number of|total) (?:(' + statusWords + ') projects|projects (?:were |was |have been |have |been )?(' + statusWords + '))$'
+  ))
+  if (statusCount) {
+    const statuses: Record<string, string[]> = {
+      completed: ['Completed'], complete: ['Completed'], finished: ['Completed'],
+      new: ['New'], 'in progress': ['In Progress'], progress: ['In Progress'], returning: ['In Progress'],
+      active: ['New', 'In Progress'], paused: ['Paused'], 'on hold': ['Paused'],
+      withdrawn: ['Withdraw'], withdraw: ['Withdraw'], dropped: ['Withdraw'],
+    }
+    return {
+      source: 'projects',
+      view: 'count',
+      filters: [{ field: 'projectStatus', operator: 'in', value: statuses[statusCount[1] ?? statusCount[2]!] }],
+    }
+  }
   // Use clean.match to initialize count.
   const count = clean.match(
     /^(?:how many|count|number of|total) (students|enrollments|projects|partners|preferences|mentors|contacts)$/

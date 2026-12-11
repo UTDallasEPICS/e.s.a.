@@ -26,6 +26,7 @@ export type Partner = {
   contact: string
   email: string
   phone: string
+  directoryYear?: number
   activeProjects: number
 }
 export type Project = {
@@ -40,6 +41,12 @@ export type Project = {
   mentorName?: string
   mentorEmail?: string
   semesterDetails?: ProjectSemesterDetail[]
+  completionSummary?: {
+    workbookTitle: string
+    workbookPartner: string
+    semestersToCompletion: number | null
+    semestersReported: number | null
+  }
 }
 export type ProjectSemesterDetail = {
   semesterId: string
@@ -50,6 +57,7 @@ export type ProjectSemesterDetail = {
   mentorEmail: string
   teamSkills?: string[]
   status?: Project['status']
+  statuses?: Project['status'][]
   statusNote?: string
 }
 export type StudentEnrollment = {

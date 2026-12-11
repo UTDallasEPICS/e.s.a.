@@ -138,7 +138,7 @@
   // Store selectedPartnerId as state so Vue reacts when it changes.
   const selectedPartnerId = ref<string | null>(null)
   // Use useState to initialize contentSemester.
-  const contentSemester = useState<string>('epics-selected-semester', () => 'FA26')
+  const contentSemester = useState<string>('epics-selected-semester', () => 'all')
   // Store selectedInsightId as state so Vue reacts when it changes.
   const selectedInsightId = ref<string | null>(null)
   // Store pinnedItems as state so Vue reacts when it changes.
@@ -263,8 +263,10 @@
     else pinnedItems.value.push(item)
   }
 
-  function goToPage(nextPage: string) {
-    return navigateTo(pagePaths[nextPage as Page])
+  function goToPage(nextPage: string, semester?: string) {
+    const path = pagePaths[nextPage as Page]
+    return navigateTo(nextPage === 'projects' && semester && semester !== 'all'
+      ? { path, query: { semester } } : path)
   }
 
   function openProject(projectId: string, semesterId?: string) {
@@ -291,7 +293,7 @@
     const { semester, student, project, partner, insight } = route.query
     const semesterId = typeof semester === 'string' && semesters.some((s) => s.id === semester)
       ? semester : null
-    if (semesterId) contentSemester.value = semesterId
+    if (semesterId && page.value !== 'projects') contentSemester.value = semesterId
 
     const studentRecord = page.value === 'students' && students.find((s) => s.id === student)
     selectedStudentId.value = studentRecord ? studentRecord.id : null
@@ -299,7 +301,7 @@
       contentSemester.value = 'all'
 
     selectedProjectId.value = page.value === 'projects' ? projects.find((p) => p.id === project)?.id ?? null : null
-    selectedProjectSemester.value = selectedProjectId.value ? semesterId : null
+    selectedProjectSemester.value = semesterId
     selectedPartnerId.value = page.value === 'partners' ? partners.find((p) => p.id === partner)?.id ?? null : null
     selectedInsightId.value = page.value === 'insights' && typeof insight === 'string' ? insight : null
   }, { immediate: true })

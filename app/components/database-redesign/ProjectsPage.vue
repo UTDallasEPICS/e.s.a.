@@ -15,6 +15,8 @@
   import {
     latestProjectSemester,
     projectStatusForSemester as getProjectSemesterStatus,
+    projectStatusesForSemester,
+    projectStatusOptions,
   } from '../projectSemesterStatus'
   import { ref, computed, watch, nextTick } from 'vue'
   import {
@@ -35,11 +37,11 @@
   import { addProject, removeProject, updateProject, removeProjectAssignments } from '../contentStore'
 
   // Store semesterStatusDraft as state so Vue reacts when it changes.
-  const semesterStatusDraft = ref<Record<string, Project['status']>>({})
+  const semesterStatusDraft = ref<Record<string, Project['status'][]>>({})
   // Store semesterNoteDraft as state so Vue reacts when it changes.
   const semesterNoteDraft = ref<Record<string, string>>({})
   // Use useState to initialize semFilter.
-  const semFilter = useState<string>('epics-selected-semester', () => 'FA26')
+  const semFilter = ref('all')
   // Store statusFilter as state so Vue reacts when it changes.
   const statusFilter = ref('all')
   // Store partnerFilter as state so Vue reacts when it changes.
@@ -124,6 +126,10 @@
     togglePin: [item: PinnedItem]
   }>()
 
+  const statusOrder: Record<string, number> = {
+    New: 0, 'In Progress': 1, Completed: 2, Paused: 3, Dropped: 4,
+  }
+
   // Recalculate filtered when the values it reads change.
   const filtered = computed(() =>
     projects
@@ -154,7 +160,7 @@
         // Check whether statusFilter.value !== 'all' && getProjectSemesterStatus(p, semFilter.value) !== statusFilter.value before running this branch.
         if (
           statusFilter.value !== 'all' &&
-          getProjectSemesterStatus(p, semFilter.value) !== statusFilter.value
+          !projectStatusesForSemester(p, semFilter.value).some((status) => status === statusFilter.value)
         )
           // Pass false back to the caller.
           return false
@@ -165,6 +171,12 @@
       })
       .sort(
         (a, b) =>
+          Number(b.id === props.initialProjectId) - Number(a.id === props.initialProjectId) ||
+          (statusOrder[getProjectSemesterStatus(a, semFilter.value)] ?? 99) -
+            (statusOrder[getProjectSemesterStatus(b, semFilter.value)] ?? 99) ||
+          (getPartnerById(a.partnerId)?.name ?? '').localeCompare(
+            getPartnerById(b.partnerId)?.name ?? '', 'en', { sensitivity: 'base' }
+          ) ||
           a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) ||
           a.id.localeCompare(b.id)
       )
@@ -197,7 +209,10 @@
     [() => props.initialProjectId, () => props.initialSemesterId],
     async ([projectId, semesterId]) => {
       // Check whether !projectId before running this branch.
-      if (!projectId) return
+      if (!projectId) {
+        semFilter.value = semesterId ?? 'all'
+        return
+      }
       // Use projects.find to initialize project.
       const project = projects.find((item) => item.id === projectId)
       // Check whether !project before running this branch.
@@ -217,12 +232,12 @@
           : semFilter.value !== 'all' && project.semesters.includes(semFilter.value)
             ? semFilter.value
             : (project.semesters.at(-1) ?? 'all')
-      // Update semFilter.value with the value on the right.
-      semFilter.value = targetSemester
+      semFilter.value = semesterId && project.semesters.includes(semesterId) ? semesterId : 'all'
       // Update selectedSemester.value[projectId] with the value on the right.
       selectedSemester.value[projectId] = targetSemester
       // Update expanded.value with the value on the right.
       expanded.value = projectId
+      beginEdit(project)
       await nextTick()
       // Use filtered.value.findIndex to initialize index.
       const index = filtered.value.findIndex((item) => item.id === projectId)
@@ -254,6 +269,10 @@
     projectSearchDraft.value = ''
     // Update projectSearch.value with the value on the right.
     projectSearch.value = ''
+    semFilter.value = 'all'
+    statusFilter.value = 'all'
+    partnerFilter.value = 'all'
+    currentPage.value = 1
   }
 
   // Define the helper that will project students.
@@ -284,6 +303,8 @@
     const isOpening = expanded.value !== projectId
     // Update expanded.value with the value on the right.
     expanded.value = isOpening ? projectId : null
+    const project = projects.find((item) => item.id === projectId)
+    if (isOpening && project) beginEdit(project)
 
     // Check whether isOpening before running this branch.
     if (isOpening) {
@@ -698,12 +719,13 @@
         const existing = semesterDetail(project, semesterId)
         // Pass { semesterId, contactName: existing?.contactName || partner?.contact || '', contactEmail: existing?. back to the caller.
         return {
+          ...existing,
           semesterId,
-          contactName: existing?.contactName || partner?.contact || '',
-          contactEmail: existing?.contactEmail || partner?.email || '',
-          contactPhone: existing?.contactPhone || partner?.phone || '',
-          mentorName: existing?.mentorName || project.mentorName || '',
-          mentorEmail: existing?.mentorEmail || project.mentorEmail || '',
+          contactName: existing?.contactName ?? partner?.contact ?? '',
+          contactEmail: existing?.contactEmail ?? partner?.email ?? '',
+          contactPhone: existing?.contactPhone ?? partner?.phone ?? '',
+          mentorName: existing?.mentorName ?? project.mentorName ?? '',
+          mentorEmail: existing?.mentorEmail ?? project.mentorEmail ?? '',
         }
       }),
     }
@@ -731,6 +753,7 @@
     // Use getPartnerById to initialize partner.
     const partner = getPartnerById(editDraft.value.partnerId)
     // Call editDraft.value.semesterDetails.push to run this step.
+    selectedSemester.value[editingProjectId.value!] = nextSemester.id
     editDraft.value.semesterDetails.push({
       semesterId: nextSemester.id,
       contactName: partner?.contact ?? '',
@@ -741,27 +764,68 @@
     })
   }
 
+  function removeDraftSemester(project: Project) {
+    if (!editDraft.value || editDraft.value.semesterDetails.length <= 1) return
+    const active = currentSemester(project.id, project.semesters)
+    editDraft.value.semesterDetails = editDraft.value.semesterDetails.filter((detail) => detail.semesterId !== active)
+    const remaining = editDraft.value.semesterDetails.find((detail) => project.semesters.includes(detail.semesterId))
+      ?? editDraft.value.semesterDetails[0]
+    if (remaining) selectedSemester.value[project.id] = remaining.semesterId
+  }
+
   // Define the helper that will confirm save project.
-  function confirmSaveProject() {
+  function confirmSaveProject(section: 'details' | 'semesters') {
     // Check whether !editingProjectId.value || !editDraft.value || !editDraft.value.name.trim() before running this branch.
-    if (!editingProjectId.value || !editDraft.value || !editDraft.value.name.trim()) return
+    if (!editingProjectId.value || !editDraft.value) return
+    if (section === 'details' && !editDraft.value.name.trim()) return
     // Use Array.from to initialize uniqueDetails.
     const uniqueDetails = Array.from(
       new Map(editDraft.value.semesterDetails.map((detail) => [detail.semesterId, detail])).values()
     )
     // Call updateProject to run this step.
-    updateProject(editingProjectId.value, {
+    const project = projects.find((item) => item.id === editingProjectId.value)
+    updateProject(editingProjectId.value, section === 'details' ? {
       name: editDraft.value.name.trim(),
       partnerId: editDraft.value.partnerId,
-      status: editDraft.value.status,
       description: editDraft.value.description.trim(),
+    } : {
       semesters: uniqueDetails.map((detail) => detail.semesterId),
-      semesterDetails: uniqueDetails,
+      semesterDetails: uniqueDetails.map((detail) =>
+        project?.semesterDetails?.find((item) => item.semesterId === detail.semesterId) ?? { ...detail }
+      ),
     })
-    // Update editingProjectId.value with the value on the right.
-    editingProjectId.value = null
-    // Update editDraft.value with the value on the right.
-    editDraft.value = null
+    if (section === 'semesters' && project) {
+      const term = selectedSemester.value[project.id]
+      if (!project.semesters.includes(term)) selectedSemester.value[project.id] = latestProjectSemester(project)
+    }
+  }
+
+  const savedContact = ref<{ projectId: string; semesterId: string; field: string } | null>(null)
+
+  function saveSemesterPeople(
+    project: Project,
+    draft: ProjectSemesterDetail,
+    fields: Array<'contactName' | 'contactEmail' | 'contactPhone' | 'mentorName' | 'mentorEmail'>
+  ) {
+    const existing = semesterDetail(project, draft.semesterId)
+    const contact = contactForSemester(project, draft.semesterId)
+    const mentor = mentorForSemester(project, draft.semesterId)
+    const detail = existing ? { ...existing } : {
+      semesterId: draft.semesterId,
+      contactName: contact.name,
+      contactEmail: contact.email,
+      contactPhone: contact.phone,
+      mentorName: mentor.name,
+      mentorEmail: mentor.email,
+    }
+    for (const field of fields) detail[field] = draft[field].trim()
+    updateProject(project.id, {
+      semesterDetails: [
+        ...(project.semesterDetails ?? []).filter((item) => item.semesterId !== draft.semesterId),
+        detail,
+      ],
+    })
+    savedContact.value = { projectId: project.id, semesterId: detail.semesterId, field: fields[0]! }
   }
 
   // Define the helper that will begin skill edit.
@@ -799,6 +863,7 @@
       mentorEmail: existing?.mentorEmail ?? mentor.email,
       teamSkills: skills,
       status: existing?.status,
+      statuses: existing?.statuses,
       statusNote: existing?.statusNote,
     }
     // Call updateProject to run this step.
@@ -813,13 +878,22 @@
     // Update skillDraft.value with the value on the right.
     skillDraft.value = ''
   }
-  // Define the helper that will save semester status.
+  function toggleSemesterStatus(project: Project, semesterId: string, status: (typeof projectStatusOptions)[number]) {
+    const key = `${project.id}-${semesterId}`
+    const selected = semesterStatusDraft.value[key] ?? projectStatusesForSemester(project, semesterId)
+    semesterStatusDraft.value[key] = selected.includes(status)
+      ? selected.filter((value) => value !== status)
+      : [...selected, status]
+  }
+
+  // Save the selected statuses and notes for this semester.
   function saveSemesterStatus(
     project: Project,
     semesterId: string,
-    status: Project['status'],
+    statuses: Project['status'][],
     statusNote: string
   ) {
+    if (!statuses.length) return
     // Use semesterDetail to initialize existing.
     const existing = semesterDetail(project, semesterId)
     // Use contactForSemester to initialize contact.
@@ -836,7 +910,8 @@
       mentorName: existing?.mentorName ?? mentor.name,
       mentorEmail: existing?.mentorEmail ?? mentor.email,
       teamSkills: existing?.teamSkills,
-      status,
+      status: statuses[0],
+      statuses,
       statusNote,
     }
 
@@ -856,6 +931,7 @@
       <h1 class="font-display" style="font-size: 20px; font-weight: 700; color: var(--primary, #1a3a1a)">
         Projects
       </h1>
+      <NuxtLink to="/partners" class="secondary-button">Partner Directory</NuxtLink>
       <div class="title-actions">
         <button class="secondary-button" @click="openContinuationForm">
           {{ showContinuationForm ? 'Cancel Continuation' : 'Continue Existing Project' }}
@@ -916,7 +992,7 @@
               <option value="In Progress">In Progress</option>
               <option value="Paused">Paused</option>
               <option value="Completed">Completed</option>
-              <option value="Dropped">Dropped</option>
+              <option value="Dropped">Withdraw</option>
             </select>
           </label>
           <label
@@ -1065,7 +1141,6 @@
         Search
       </button>
       <button
-        v-if="projectSearch"
         class="secondary-button compact-filter-button"
         @click="clearProjectSearch"
       >
@@ -1081,7 +1156,7 @@
         <option value="In Progress">In Progress</option>
         <option value="Paused">Paused</option>
         <option value="Completed">Completed</option>
-        <option value="Dropped">Dropped</option>
+        <option value="Dropped">Withdraw</option>
       </select>
       <select v-model="partnerFilter">
         <option value="all">All Partners</option>
@@ -1092,7 +1167,7 @@
       >
     </div>
 
-    <p class="muted-cell" style="margin:0 0 14px">Sorted by project name A–Z</p>
+    <p class="muted-cell" style="margin:0 0 14px">Sorted by status, then community partner A–Z</p>
     <div class="bulk-toolbar">
       <div class="bulk-selection">
         <button class="secondary-button" @click="toggleAllFiltered">
@@ -1148,16 +1223,16 @@
                 {{ pr.name }}
               </span>
               <StatusBadge
-                :status="
-                  getProjectSemesterStatus(
+                v-for="status in projectStatusesForSemester(
                     pr,
                     expanded === pr.id
                       ? currentSemester(pr.id, pr.semesters)
                       : semFilter !== 'all' && pr.semesters.includes(semFilter)
                         ? semFilter
                         : latestProjectSemester(pr)
-                  )
-                "
+                  )"
+                :key="status"
+                :status="status"
               />
               <button
                 class="pin-button"
@@ -1173,9 +1248,6 @@
                 "
               >
                 {{ isPinned(pr.id) ? 'Pinned' : 'Pin' }}
-              </button>
-              <button class="secondary-button compact-button" @click.stop="beginEdit(pr)">
-                Edit Project
               </button>
             </div>
             <div style="font-size: 12px; color: var(--muted-foreground, #5a6b52)">
@@ -1195,154 +1267,84 @@
             </span>
           </div>
         </div>
-        <form
-          v-if="editingProjectId === pr.id && editDraft"
-          class="project-edit-panel"
-          @click.stop
-          @submit.prevent="confirmSaveProject"
-        >
-          <div class="form-heading edit-heading">
-            <div>
-              <h2>Edit {{ pr.name }}</h2>
-              <p>Update the current project or add semester-specific contacts for a future term.</p>
-            </div>
-            <button
-              class="cancel-button"
-              type="button"
-              @click="
-                editingProjectId = null;
-                editDraft = null
-              "
-            >
-              Close
-            </button>
-          </div>
-          <div class="form-grid">
-            <label
-              ><span>Project Title</span><input v-model="editDraft.name" type="text" required
-            /></label>
-            <label>
-              <span>Community Partner</span>
-              <select v-model="editDraft.partnerId">
-                <option v-for="partner in partners" :key="partner.id" :value="partner.id">
-                  {{ partner.name }}
-                </option>
-              </select>
-            </label>
-            <label>
-              <span>Status</span>
-              <select v-model="editDraft.status">
-                <option value="New">New</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Paused">Paused</option>
-                <option value="Completed">Completed</option>
-                <option value="Dropped">Dropped</option>
-              </select>
-            </label>
-            <label class="form-span-full"
-              ><span>Description</span><input v-model="editDraft.description" type="text"
-            /></label>
-          </div>
-          <div class="semester-editor">
-            <div class="semester-editor-heading">
-              <div>
-                <h3>Semester contacts and mentors</h3>
-                <p>Contacts are stored by semester so historical information remains intact.</p>
+        <div v-if="expanded === pr.id" class="project-detail" @click.stop>
+          <template v-if="editingProjectId === pr.id && editDraft">
+            <form class="inline-project-editor" aria-label="Project details" @submit.prevent="confirmSaveProject('details')">
+              <div class="form-grid inline-project-fields">
+                <label><span>Project Title</span><input v-model="editDraft.name" type="text" required /></label>
+                <label>
+                  <span>Community Partner</span>
+                  <select v-model="editDraft.partnerId">
+                    <option v-for="partner in partners" :key="partner.id" :value="partner.id">{{ partner.name }}</option>
+                  </select>
+                </label>
+                <label><span>Description</span><input v-model="editDraft.description" type="text" /></label>
+                <button class="secondary-button" type="submit">Save Project Details</button>
               </div>
-              <button class="secondary-button" type="button" @click="addSemesterDetail">
-                Add Next Semester
-              </button>
-            </div>
-            <div
-              v-for="(detail, index) in editDraft.semesterDetails"
-              :key="`${detail.semesterId}-${index}`"
-              class="semester-contact-row"
-            >
+            </form>
+            <form class="inline-project-editor semester-inline-controls" @submit.prevent="confirmSaveProject('semesters')">
               <label>
-                <span>Semester</span>
-                <select v-model="detail.semesterId">
-                  <option v-for="semester in semesters" :key="semester.id" :value="semester.id">
-                    {{ semester.label }}
-                  </option>
+                <span class="detail-label">Project Semester</span>
+                <select v-model="selectedSemester[pr.id]" aria-label="Project Semester">
+                  <option v-for="detail in editDraft.semesterDetails" :key="detail.semesterId" :value="detail.semesterId">{{ getSemesterLabel(detail.semesterId) }}</option>
                 </select>
               </label>
-              <label
-                ><span>Partner Contact</span><input v-model="detail.contactName" type="text"
-              /></label>
-              <label
-                ><span>Contact Email</span><input v-model="detail.contactEmail" type="text"
-              /></label>
-              <label
-                ><span>Contact Phone</span><input v-model="detail.contactPhone" type="text"
-              /></label>
-              <label
-                ><span>Project Mentor</span><input v-model="detail.mentorName" type="text"
-              /></label>
-              <label
-                ><span>Mentor Email</span><input v-model="detail.mentorEmail" type="text"
-              /></label>
-              <button
-                v-if="editDraft.semesterDetails.length > 1"
-                class="remove-button semester-remove"
-                type="button"
-                @click="editDraft.semesterDetails.splice(index, 1)"
-              >
-                Remove Semester
-              </button>
+              <button class="secondary-button" type="button" @click="addSemesterDetail">Add Next Semester</button>
+              <button v-if="editDraft.semesterDetails.length > 1" class="remove-button" type="button" @click="removeDraftSemester(pr)">Remove Selected Semester</button>
+              <button class="secondary-button" type="submit">Save Semesters</button>
+            </form>
+          </template>
+          <div v-if="pr.completionSummary" class="inline-project-editor">
+            <div class="detail-label">Workbook Completion Summary</div>
+            <div v-if="pr.completionSummary.semestersToCompletion !== null">
+              Semesters to completion: {{ pr.completionSummary.semestersToCompletion }}
             </div>
+            <div v-if="pr.completionSummary.semestersReported !== null">
+              Semesters reported in workbook: {{ pr.completionSummary.semestersReported }}
+            </div>
+            <small class="muted-cell" v-if="pr.completionSummary.workbookTitle !== pr.name">
+              Workbook title: {{ pr.completionSummary.workbookTitle }}
+            </small>
           </div>
-          <div class="confirmation-bar">
-            <span>Confirm to save the project and all semester-specific contact changes.</span>
-            <button class="confirm-button" type="submit">Confirm Save Changes</button>
-          </div>
-        </form>
-        <div v-if="expanded === pr.id" class="project-detail" @click.stop>
-          <div class="semester-tabs" aria-label="Choose project semester">
-            <button
-              v-for="semesterId in pr.semesters"
-              :key="semesterId"
-              class="semester-tab"
-              :class="{ active: currentSemester(pr.id, pr.semesters) === semesterId }"
-              @click="selectedSemester[pr.id] = semesterId"
-            >
-              {{ getSemesterLabel(semesterId) }}
-            </button>
-          </div>
+          <p v-if="!pr.semesters.includes(currentSemester(pr.id, pr.semesters))" class="muted-cell">
+            Save Semesters to start editing this semester’s status and contacts.
+          </p>
+          <template v-else>
           <div style="padding: 16px 0">
             <div class="detail-label">Semester Status</div>
 
-            <select
-              style="
-                width: 220px;
-                max-width: 100%;
-                padding: 10px 12px;
-                border: 1px solid var(--border, #cbd5c0);
-                border-radius: 8px;
-                background: var(--card, #ffffff);
-                color: var(--primary, #1a3a1a);
-                font-size: 13px;
-                font-weight: 600;
-                cursor: pointer;
-              "
-              :value="
-                semesterStatusDraft[`${pr.id}-${currentSemester(pr.id, pr.semesters)}`] ??
-                semesterDetail(pr, currentSemester(pr.id, pr.semesters))?.status ??
-                ''
-              "
-              @change="
-                semesterStatusDraft[`${pr.id}-${currentSemester(pr.id, pr.semesters)}`] = (
-                  $event.target as HTMLSelectElement
-                ).value as Project['status']
+            <div class="semester-inline-controls">
+            <fieldset class="filter-bar" aria-label="Semester Statuses">
+              <label v-for="status in projectStatusOptions" :key="status">
+                <input
+                  type="checkbox"
+                  :checked="(semesterStatusDraft[`${pr.id}-${currentSemester(pr.id, pr.semesters)}`] ??
+                    projectStatusesForSemester(pr, currentSemester(pr.id, pr.semesters))).includes(status)"
+                  @change="toggleSemesterStatus(pr, currentSemester(pr.id, pr.semesters), status)"
+                />
+                {{ status === 'Dropped' ? 'Withdraw' : status }}
+              </label>
+            </fieldset>
+
+            <button
+              class="secondary-button"
+              type="button"
+              :disabled="semesterStatusDraft[`${pr.id}-${currentSemester(pr.id, pr.semesters)}`]?.length === 0"
+              @click="
+                saveSemesterStatus(
+                  pr,
+                  currentSemester(pr.id, pr.semesters),
+                  semesterStatusDraft[`${pr.id}-${currentSemester(pr.id, pr.semesters)}`] ??
+                    projectStatusesForSemester(pr, currentSemester(pr.id, pr.semesters)),
+                  semesterNoteDraft[`${pr.id}-${currentSemester(pr.id, pr.semesters)}`] ??
+                    semesterDetail(pr, currentSemester(pr.id, pr.semesters))?.statusNote ??
+                    ''
+                )
               "
             >
-              <option value="" disabled>Select status</option>
-              <option value="New">New</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Paused">Paused</option>
-              <option value="Completed">Completed</option>
-              <option value="Dropped">Dropped</option>
-            </select>
-
+              Save Semester Status
+            </button>
+            </div>
             <div class="detail-label" style="margin-top: 12px">Status Notes</div>
 
             <textarea
@@ -1370,23 +1372,7 @@
               "
             ></textarea>
 
-            <button
-              class="secondary-button"
-              style="margin-top: 12px"
-              @click="
-                saveSemesterStatus(
-                  pr,
-                  currentSemester(pr.id, pr.semesters),
-                  (semesterStatusDraft[`${pr.id}-${currentSemester(pr.id, pr.semesters)}`] ??
-                    semesterDetail(pr, currentSemester(pr.id, pr.semesters))?.status)!,
-                  semesterNoteDraft[`${pr.id}-${currentSemester(pr.id, pr.semesters)}`] ??
-                    semesterDetail(pr, currentSemester(pr.id, pr.semesters))?.statusNote ??
-                    ''
-                )
-              "
-            >
-              Save Semester Status
-            </button>
+
           </div>
 
           <div class="project-detail-grid">
@@ -1480,30 +1466,33 @@
               </div>
             </div>
             <div>
-              <div class="detail-label">Community partner contact</div>
-              <div class="strong-cell">
-                {{ contactForSemester(pr, currentSemester(pr.id, pr.semesters)).name }}
-              </div>
-              <div class="muted-cell">
-                {{ contactForSemester(pr, currentSemester(pr.id, pr.semesters)).email }}
-              </div>
-              <div class="muted-cell">
-                {{ contactForSemester(pr, currentSemester(pr.id, pr.semesters)).phone }}
-              </div>
-              <div class="verified-note">
-                Contact for {{ getSemesterLabel(currentSemester(pr.id, pr.semesters)) }}
-              </div>
+              <div class="detail-label">Community Partner Contact</div>
+                <form
+                  v-for="detail in editDraft?.semesterDetails.filter((item) => item.semesterId === currentSemester(pr.id, pr.semesters))"
+                  :key="detail.semesterId"
+                  class="inline-contact-form"
+                  @submit.prevent="saveSemesterPeople(pr, detail, ['contactName', 'contactEmail', 'contactPhone'])"
+                >
+                  <label>Contact Name<input v-model="detail.contactName" type="text" /></label>
+                  <label>Contact Email<input v-model.trim="detail.contactEmail" type="email" @input="savedContact = null" /></label>
+                  <label>Contact Phone<input v-model="detail.contactPhone" type="text" /></label>
+                  <button class="secondary-button" type="submit">Save Partner Contact</button>
+                  <span v-if="savedContact?.projectId === pr.id && savedContact.semesterId === detail.semesterId && savedContact.field === 'contactName'" role="status">Partner contact saved.</span>
+                </form>
             </div>
             <div>
-              <template v-if="mentorForSemester(pr, currentSemester(pr.id, pr.semesters)).name">
-                <div class="detail-label">Project mentor</div>
-                <div class="strong-cell">
-                  {{ mentorForSemester(pr, currentSemester(pr.id, pr.semesters)).name }}
-                </div>
-                <div class="muted-cell">
-                  {{ mentorForSemester(pr, currentSemester(pr.id, pr.semesters)).email }}
-                </div>
-              </template>
+              <div class="detail-label">Project Mentor</div>
+                <form
+                  v-for="detail in editDraft?.semesterDetails.filter((item) => item.semesterId === currentSemester(pr.id, pr.semesters))"
+                  :key="detail.semesterId"
+                  class="inline-contact-form"
+                  @submit.prevent="saveSemesterPeople(pr, detail, ['mentorName', 'mentorEmail'])"
+                >
+                  <label>Mentor Name<input v-model="detail.mentorName" type="text" /></label>
+                  <label>Mentor Email<input v-model.trim="detail.mentorEmail" type="email" @input="savedContact = null" /></label>
+                  <button class="secondary-button" type="submit">Save Mentor</button>
+                  <span v-if="savedContact?.projectId === pr.id && savedContact.semesterId === detail.semesterId && savedContact.field === 'mentorName'" role="status">Mentor saved.</span>
+                </form>
               <div class="team-skills-section">
                 <div class="team-skills-heading">
                   <div class="detail-label">Team skills</div>
@@ -1567,12 +1556,13 @@
               </div>
             </div>
           </div>
+          </template>
         </div>
       </div>
       <div v-if="!filtered.length" class="stat-card project-no-results">
         <strong>No projects found</strong>
         <span>Try a different project title, number, partner, mentor, or filter selection.</span>
-        <button v-if="projectSearch" class="secondary-button" @click="clearProjectSearch">
+        <button class="secondary-button" @click="clearProjectSearch">
           Clear Search
         </button>
       </div>
@@ -1617,3 +1607,60 @@
   </div>
 </template>
 
+
+<style scoped>
+  .inline-project-editor {
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .inline-project-fields {
+    padding: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .inline-project-fields button {
+    justify-self: start;
+  }
+
+  @media (max-width: 540px) {
+    .inline-project-fields {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .semester-inline-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .semester-inline-controls label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .semester-inline-controls fieldset {
+    margin: 0;
+  }
+
+  .inline-contact-form input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .inline-contact-form {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .inline-contact-form label {
+    display: grid;
+    gap: 3px;
+  }
+</style>
