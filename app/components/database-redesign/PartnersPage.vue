@@ -15,10 +15,14 @@
   // Use defineProps to initialize props.
   const props = defineProps<{ initialPartnerId?: string | null }>()
   import { partners, projects, students, latestSemesterId } from '../data'
+  import { ref } from 'vue'
+  import { updatePartnerEmail } from '../contentStore'
+  const editingEmail = ref<string | null>(null)
+  const emailDraft = ref('')
   import StatusBadge from './StatusBadge.vue'
 
   // Use useState to initialize semester.
-  const semester = useState<string>('epics-selected-semester', () => latestSemesterId.value)
+  const semester = useState<string>('epics-selected-semester', () => 'all')
   // Define the helper that will partner projects.
   function partnerProjects(partnerId: string) {
     // Pass projects.filter((p) => p.partnerId === partnerId && (semester.value === 'all' || p.semesters.include back to the caller.
@@ -69,7 +73,17 @@
           >
         </div>
         <div style="font-size: 12px; color: var(--muted-foreground, #5a6b52); margin-bottom: 12px">
-          <div>{{ partner.email }}</div>
+          <form v-if="editingEmail === partner.id" @submit.prevent="updatePartnerEmail(partner.id, emailDraft); editingEmail = null">
+            <label>Partner Email <input v-model="emailDraft" type="email" /></label>
+            <button class="secondary-button" type="submit">Save Email</button>
+            <button class="text-button" type="button" @click="editingEmail = null">Cancel</button>
+          </form>
+          <div v-else>
+            <a v-if="partner.email" :href="'mailto:' + partner.email">{{ partner.email }}</a>
+            <span v-else>No email recorded</span>
+            <button class="text-button" type="button" @click="emailDraft = partner.email; editingEmail = partner.id">Edit Email</button>
+          </div>
+          <div v-if="partner.directoryYear">Workbook directory year {{ partner.directoryYear }}</div>
           <div>{{ partner.phone }}</div>
         </div>
         <div style="border-top: 1px solid var(--border, #cdd8c5); padding-top: 12px">

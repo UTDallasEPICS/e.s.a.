@@ -1685,6 +1685,7 @@ html.dark .db-redesign .chat-bubble-user {
 
 .db-redesign select,
 .db-redesign input[type='text'],
+.db-redesign input[type='email'],
 .db-redesign input[type='search'] {
   font-family: 'Inter', sans-serif;
   font-size: 12.5px;

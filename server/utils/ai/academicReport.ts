@@ -1,3 +1,4 @@
+import { normalizeMajorLabel } from '../../../app/components/majorLabels'
 /**
  * Purpose
  * Turn a validated report plan into an answer based on recorded ESA data.
@@ -11,7 +12,7 @@
  * Pseudocode
  * Resolve semesters → validate fields and filters → select and group matching records → calculate values and shares → package the result.
  */
-import { projectStatusForSemester } from '../../../app/components/projectSemesterStatus'
+import { projectStatusesForSemester } from '../../../app/components/projectSemesterStatus'
 import { z } from 'zod'
 import {
   reportSource as source,
@@ -84,6 +85,10 @@ export const fields = {
   projects: [
     'project',
     'projectNumber',
+    'workbookTitle',
+    'workbookPartner',
+    'semestersToCompletion',
+    'semestersReported',
     'description',
     'partner',
     'projectType',
@@ -191,10 +196,15 @@ const labels: Record<string, string> = {
   mentorRole: 'Recorded student mentor role',
   project: 'Project',
   projectNumber: 'Project number',
+  workbookTitle: 'Workbook project title',
+  workbookPartner: 'Workbook partner',
+  semestersToCompletion: 'Workbook semesters to completion',
+  semestersReported: 'Semesters reported in workbook',
   description: 'Project description',
   partner: 'Community partner',
   projectType: 'Project type',
   projectStatus: 'Project status',
+  recordedSemesters: 'Recorded semesters on project',
   teamSize: 'Assigned students',
   teamSkills: 'Recorded team skills',
   mentorName: 'Project mentor',
@@ -358,6 +368,7 @@ function buildAcademicRows(kind: AcademicPlan['source']): Row[] {
   const projectRow = (id: string, semesterId: string): Row => {
     // Use projects.get to initialize p.
     const p = projects.get(id)
+    const statuses = projectStatusesForSemester(p, semesterId)
     // Use p.semesterDetails?.find to initialize detail.
     const detail = p.semesterDetails?.find((d: any) => d.semesterId === semesterId)
     // Use source.teams.find to initialize team.
@@ -371,10 +382,14 @@ function buildAcademicRows(kind: AcademicPlan['source']): Row[] {
       projectId: id,
       project: p.name,
       projectNumber: p.projectNumber ?? '',
+      workbookTitle: p.completionSummary?.workbookTitle ?? '',
+      workbookPartner: p.completionSummary?.workbookPartner ?? '',
+      semestersToCompletion: p.completionSummary?.semestersToCompletion ?? '',
+      semestersReported: p.completionSummary?.semestersReported ?? '',
       description: p.description ?? '',
       partner: partners.get(p.partnerId)?.name ?? 'Unknown',
       projectType: p.type ?? 'UNKNOWN',
-      projectStatus: projectStatusForSemester(p, semesterId),
+      projectStatus: statuses.map((status) => status === 'Dropped' ? 'Withdraw' : status).join(' / '),
       meetingDay: team?.meetingDay ?? 'Unknown',
       teamSize: team?.studentIds.length ?? 0,
       teamSkills: detail?.teamSkills?.join(', ') ?? '',
@@ -426,7 +441,7 @@ function buildAcademicRows(kind: AcademicPlan['source']): Row[] {
       netID: s.netID ?? '',
       github: s.github ?? databaseDetails('students', id).github ?? '',
       discord: s.discord ?? databaseDetails('students', id).discord ?? '',
-      major: e.major,
+      major: normalizeMajorLabel(e.major),
       classYear: e.class,
       course: e.courseEnrollment ?? 'Unknown',
       gender:
@@ -566,12 +581,13 @@ function buildAcademicRows(kind: AcademicPlan['source']): Row[] {
       if (partners.has(c.partnerId)) unique.set(`${c.partnerId}:${c.name}:${c.email}`, c)
     // Pass [...unique.values()].flatMap((c) => source.semesters .filter((s: any) => source.projects.some( (p: a back to the caller.
     return [...unique.values()].flatMap((c) =>
-      source.semesters
-        .filter((s: any) =>
+      (partners.get(c.partnerId).directoryYear
+        ? [null]
+        : source.semesters.filter((s: any) =>
           source.projects.some(
             (p: any) => p.partnerId === c.partnerId && p.semesters.includes(s.id)
           )
-        )
+        ))
         .map((s: any) => ({
           contactId: c.id,
           partnerId: c.partnerId,
@@ -580,8 +596,9 @@ function buildAcademicRows(kind: AcademicPlan['source']): Row[] {
           contactPhone: c.phone ?? '',
           partner: partners.get(c.partnerId).name,
           primaryContact: c.isPrimary ? 'Yes' : 'No',
-          effectivePeriod: 'Not supplied; this is a partner contact record',
-          ...semesterInfo(s.id),
+          effectivePeriod: s ? 'Not supplied; this is a partner contact record'
+            : `Workbook directory year ${partners.get(c.partnerId).directoryYear}`,
+          ...(s ? semesterInfo(s.id) : { semester: '', academicYear: partners.get(c.partnerId).directoryYear }),
         }))
     )
   }
@@ -774,6 +791,8 @@ export function validateAcademicPlan(input: unknown): AcademicPlan {
     'academicYear',
     'projectNumber',
     'semesterCount',
+    'semestersToCompletion',
+    'semestersReported',
     'preferenceCount',
     'assignedPreferenceRank',
     'preferenceRank',
@@ -816,6 +835,8 @@ export function validateAcademicPlan(input: unknown): AcademicPlan {
         'academicYear',
         'projectNumber',
         'semesterCount',
+        'semestersToCompletion',
+        'semestersReported',
         'preferenceCount',
         'assignedPreferenceRank',
         'preferenceRank',
@@ -1047,7 +1068,14 @@ function matches(row: Row, filter: AcademicPlan['filters'][number]) {
   // Define v for the steps below.
   const v = row[filter.field]
   // Define wanted for the steps below.
-  const wanted = filter.value
+  const normalizeStatus = (value: unknown) =>
+    typeof value === 'string' && /^(dropped|withdrawn)$/i.test(value.trim()) ? 'Withdraw' : value
+  const normalizeValue = (value: unknown) => {
+    if (filter.field === 'projectStatus') return normalizeStatus(value)
+    if (filter.field === 'major' && typeof value === 'string' && value.trim()) return normalizeMajorLabel(value)
+    return value
+  }
+  const wanted = Array.isArray(filter.value) ? filter.value.map(normalizeValue) : normalizeValue(filter.value)
   // Define empty for the steps below.
   const empty =
     v === undefined ||
@@ -1059,6 +1087,13 @@ function matches(row: Row, filter: AcademicPlan['filters'][number]) {
   if (filter.operator === 'isNotEmpty') return !empty
   // Check whether wanted === undefined before running this branch.
   if (wanted === undefined) throw Error('This filter requires a value.')
+  if (filter.field === 'projectStatus') {
+    const statuses = String(v ?? '').split(' / ').map(norm)
+    const requested = (Array.isArray(wanted) ? wanted : [wanted]).map(norm)
+    const matching = requested.some((status) => statuses.includes(status))
+    if (filter.operator === 'eq' || filter.operator === 'in') return matching
+    if (filter.operator === 'ne') return !matching
+  }
   // Check whether filter.operator === 'in' before running this branch.
   if (filter.operator === 'in')
     // Pass Array.isArray(wanted) && wanted.some((x) => norm(x) === norm(v)) back to the caller.
@@ -1111,7 +1146,10 @@ function metricValue(rows: Row[], m: AcademicPlan['metrics'][number]): number {
       rows.map((r) => r[m.field!]).filter((v) => v !== '' && v !== undefined && v !== null)
     ).size
   // Use rows .map((r) => r[m.field!]) .filter to initialize values.
-  const values = rows
+  const metricRows = ['semestersToCompletion', 'semestersReported'].includes(m.field ?? '')
+    ? [...new Map(rows.map((row) => [row.projectId, row])).values()]
+    : rows
+  const values = metricRows
     .map((r) => r[m.field!])
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
   // Check whether !values.length before running this branch.
@@ -1129,7 +1167,10 @@ function metricValue(rows: Row[], m: AcademicPlan['metrics'][number]): number {
 export function executeAcademicPlan(input: unknown, semesters: string[]) {
   // Use validateAcademicPlan to initialize plan.
   const plan = validateAcademicPlan(input)
-  const semesterRecords = academicRows(plan.source).filter((row) => semesters.includes(String(row.semester)))
+  const semesterRecords = academicRows(plan.source).filter((row) =>
+    semesters.includes(String(row.semester)) ||
+    (plan.source === 'contacts' && row.semester === '' && plan.filters.some((filter) => filter.field === 'partner'))
+  )
   const records = semesterRecords.filter(
     (r) =>
       plan.filters.every((f) => matches(r, f)) &&
@@ -1163,7 +1204,7 @@ export function executeAcademicPlan(input: unknown, semesters: string[]) {
       column(
         f,
         'field',
-        ['academicYear', 'rank', 'teamSize', 'projectCount', 'studentCount'].includes(f)
+        ['academicYear', 'rank', 'teamSize', 'projectCount', 'studentCount', 'semestersToCompletion', 'semestersReported'].includes(f)
           ? 'Float'
           : 'String'
       )
@@ -1448,6 +1489,9 @@ export function executeAcademicPlan(input: unknown, semesters: string[]) {
       return { ...row, references }
     })
   // Define result for the steps below.
+  const emptyProjectStatusCount = !records.length && semesterRecords.length > 0 &&
+    plan.source === 'projects' && plan.view === 'count' && !plan.groupBy.length &&
+    plan.filters.length === 1 && plan.filters[0]?.field === 'projectStatus' && !plan.orFilters?.length
   const result = {
     version: 1,
     model: (
@@ -1474,7 +1518,7 @@ export function executeAcademicPlan(input: unknown, semesters: string[]) {
     limit: plan.limit,
     offset: plan.offset,
     totalRows: total,
-    empty: records.length === 0,
+    empty: records.length === 0 && !emptyProjectStatusCount,
   }
   let semesterSummary = ''
   const visibleMetrics = columns.filter((c) => !c.tableOnly && (c.role === 'metric' || c.role === 'calculation'))
@@ -1515,8 +1559,8 @@ export function executeAcademicPlan(input: unknown, semesters: string[]) {
       ...plan,
       chartType: ['list', 'summary'].includes(plan.view) ? 'table' : plan.chartType,
     },
-    status: records.length && rows.length ? 'answer' : 'no_data',
-    explanation: `${records.length ? 'Verified records for' : 'No verified records found for'} ${semesters.join(', ')}.${semesterSummary}${ethnicityAvailability || (missing ? ' Unknown means the source did not supply that field.' : '')}${plan.view === 'chart' ? ' Table shares use each plotted measure’s total across all matching groups, before pagination. A person may appear in multiple semesters/groups.' : ''}${plan.source === 'students' && plan.groupBy.includes('semester') ? ' Student counts are per semester. Adding them counts semester enrollments, including repeat students.' : ''} Source: ${source._origin ?? 'verified source records'}.`,
+    status: (records.length || emptyProjectStatusCount) && rows.length ? 'answer' : 'no_data',
+    explanation: `${records.length ? 'Verified records for' : emptyProjectStatusCount ? 'No projects matched that status in' : 'No verified records found for'} ${semesters.join(', ')}.${semesterSummary}${ethnicityAvailability || (missing ? ' Unknown means the source did not supply that field.' : '')}${plan.view === 'chart' ? ' Table shares use each plotted measure’s total across all matching groups, before pagination. A person may appear in multiple semesters/groups.' : ''}${plan.source === 'students' && plan.groupBy.includes('semester') ? ' Student counts are per semester. Adding them counts semester enrollments, including repeat students.' : ''} Source: ${source._origin ?? 'verified source records'}.`,
     result,
   }
 }
@@ -1524,6 +1568,7 @@ export function executeAcademicPlan(input: unknown, semesters: string[]) {
 // Define academicInstructions for the steps below.
 export const academicInstructions = `You interpret natural-language questions about ESA's verified academic records. Return exactly one JSON object; never invent results or write SQL/code. The app executes the query locally, so do not answer from memory. Understand misspellings, fragments, abbreviations, reversed word order, synonyms, and follow-up questions. Preserve names rather than substituting a different person. If a name or category is ambiguous, ask a short specific question.
 Available datasets and fields: ${JSON.stringify(fields)}.
+For workbook completion duration use project fields semestersToCompletion (completed duration) and semestersReported (workbook snapshot), which are project-level figures. Filter for recorded values and use workbookTitle/workbookPartner to show the source labels. Never substitute semesterCount for either field. Directory-only contacts can be looked up by partner name.
 Definitions: students has one row per enrollment in a semester; assignments links an actual student to an actual project and partner in a semester; projects has one row per project per recorded semester with semester-specific status and actual teamSize; partners has one row per partner per semester with projectCount/studentCount; preferences records submitted bids with rank. Internal IDs are only for countDistinct, never list them. Student emails, genuine recorded NetIDs, contacts, mentors, notes, supplied external links, demographics, and preferences are queryable for the signed-in administrator. Never invent missing email/phone/NetID/gender/ethnicity, reasons for assignments, or exact project start/end dates. Database record timestamps describe imports/edits, never project timelines. Recorded student mentor role is unknown unless explicitly recorded. Missing fields remain blank or Unknown.
 Year for students means classYear (Freshman/Sophomore/Junior/Senior/Unknown source labels may be 1st Year, 2nd Year, 3rd Year, 4th Year); calendar year means academicYear. Courses are EPCS 2200/EPCS 3200/Unknown. Use contains for a partial student/project/partner name and major; use exact source category labels for eq. The server applies semester scope, so do not add semester filters yourself.
 Plan shape: {"source":"students|assignments|projects|partners|preferences|contacts|mentors|semesters","view":"count|list|summary|chart","select":["field"],"filters":[{"field":"field","operator":"eq|ne|contains|in|gt|gte|lt|lte","value":"text or number or array"}],"groupBy":["field"],"metrics":[{"function":"count|countDistinct|sum|avg|min|max","field":"field (omit for count)","alias":"shortMetricName"}],"chartType":"${chartTypes.join('|')}","orderBy":{"field":"field or metric alias","direction":"asc|desc"},"limit":100}. Omit unused properties. Additional supported properties: offset (0-based row offset), orFilters (array of AND-filter groups combined with OR, while filters always apply), calculations:[{function:"percentage|ratio|difference|percentChange",numerator:"metric alias",denominator:"metric alias",alias:"result alias"}]. Metrics additionally support scope:"group|overall", filters:[same filter shape], hidden:true for intermediate numerator/denominator measures. Use percentage for questions asking what percent; use matching countDistinct units and explicit denominator. Never average percentages or divide counts with incompatible populations. For a first-choice assignment rate use assignments: numerator count where firstChoice eq Yes; denominator count where preferenceCount gt 0. These count assignment records, not unique students across terms. Describe that denominator. Hidden intermediate measures allow a chart to display only the calculated percentage. Filters support isEmpty/isNotEmpty without a value, for missing values. To ask whether students have emails, use email isNotEmpty; never filter missing emails by guessed text. Only use fields for the chosen source. countDistinct studentId counts real student records; countDistinct projectId counts projects; countDistinct partnerId counts partners. count counts rows (enrollments, assignments, bids). Use countDistinct for students/projects/partners unless the user explicitly asks for enrollments or assignments. Never sum duplicated values across joins.
@@ -1669,8 +1714,23 @@ export async function runAcademicQuestion(
   // Check whether fast before running this branch.
   if (fast) {
     try {
-      // Use executeAcademicPlan to initialize result.
-      const result = executeAcademicPlan(fast, semesters)
+      const plan = validateAcademicPlan(fast)
+      const partnerDirectory = plan.source === 'projects' && plan.view === 'list' &&
+        plan.filters.length === 1 && plan.filters[0]?.field === 'partner'
+      const studentDirectory = plan.source === 'students' && plan.view === 'list' &&
+        plan.filters.length === 1 && plan.filters[0]?.field === 'studentName' &&
+        plan.filters[0].operator === 'eq'
+      const projectDirectory = plan.source === 'projects' && plan.view === 'list' &&
+        plan.filters.some((filter) => ['mentorName', 'contactName'].includes(filter.field) && filter.operator === 'isNotEmpty')
+      const assignmentHistory = plan.source === 'assignments' &&
+        (plan.metrics.some((metric) => metric.alias === 'recordedSemesters') || /\b(?:worked on|project history)\b/i.test(question))
+      const completionWorkbook = plan.source === 'projects' &&
+        [...plan.select, ...plan.metrics.map((metric) => metric.field)]
+          .some((field) => field === 'semestersToCompletion' || field === 'semestersReported')
+      if ((partnerDirectory || studentDirectory || projectDirectory || assignmentHistory || completionWorkbook) &&
+        !explicitScope && !followUpQuestion(question))
+        semesters = source.semesters.map((semester) => semester.label)
+      const result = executeAcademicPlan(plan, semesters)
       // Pass { ...result, semesterScope: semesters } back to the caller.
       return { ...result, semesterScope: semesters }
     } catch {}
@@ -1694,7 +1754,7 @@ export async function runAcademicQuestion(
           majors: [...new Set(academicRows('students').map((r) => r.major))],
           classYears: [...new Set(academicRows('students').map((r) => r.classYear))],
           projectTypes: [...new Set(academicRows('projects').map((r) => r.projectType))],
-          projectStatuses: [...new Set(academicRows('projects').map((r) => r.projectStatus))],
+          projectStatuses: [...new Set(academicRows('projects').flatMap((row) => String(row.projectStatus).split(' / ')))],
         },
       }),
     },

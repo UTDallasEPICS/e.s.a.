@@ -20,5 +20,5 @@
 </script>
 
 <template>
-  <span class="badge" :style="style">{{ status }}</span>
+  <span class="badge" :style="style">{{ status === 'Dropped' ? 'Withdraw' : status }}</span>
 </template>

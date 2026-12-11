@@ -13,18 +13,73 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import baseline from '../../../app/components/verified-data.json'
 import {executeAcademicPlan,resolveAcademicSemesters,validateAcademicPlan,runAcademicQuestion,requestedAcademicChart} from './academicReport'
 import {normalizeV1Response} from '../../../app/components/database-redesign/aiResultPresentation'
 import { localLookup } from './reportPlanCacheAndShortcuts'
-
-// These tests check answers against the real records in verified-data.json, which is
-// git-ignored. On a fresh checkout that file is the empty example, so they are skipped.
-const NO_RECORDS = baseline.students.length === 0 && 'needs the private verified-data.json records'
+import catalog from '../../../app/components/verified-data.json'
 // Define count for the steps below.
 const count={source:'students',view:'count'}
 
-test('semester trends include intermediate terms, sort chronologically, and explain the values', { skip: NO_RECORDS }, () => {
+test('major charts and filters group catalog abbreviations with their full names', () => {
+  const scope = ['Spring 2016', 'Fall 2026']
+  const chart = executeAcademicPlan({ source: 'students', view: 'chart', groupBy: ['major'], chartType: 'bar' }, scope)
+  assert.ok(chart.result.rows.some(({ values }) => values.major === 'Computer Science'))
+  assert.ok(chart.result.rows.every(({ values }) => values.major !== 'CS'))
+  const countFor = (value: string) => executeAcademicPlan({
+    ...count, filters: [{ field: 'major', operator: 'eq', value }],
+  }, scope).result.rows
+  assert.deepEqual(countFor('CS'), countFor('Computer Science'))
+})
+
+test('completed-project queries tolerate typos and respect the selected term', async () => {
+  const result = await runAcademicQuestion('How many projetcs are compelted?', 'FA23', {
+    authorized: true,
+    localPlan: (_, question) => localLookup(question),
+    requestPlan: async () => { throw new Error('Expected the completed-project count to run locally') },
+  })
+  assert.equal(result.status, 'answer')
+  if (result.status !== 'answer') return
+  const expected = executeAcademicPlan({
+    source: 'projects', view: 'count',
+    filters: [{ field: 'projectStatus', operator: 'eq', value: 'Completed' }],
+  }, ['Fall 2023'])
+  assert.deepEqual(result.result.rows, expected.result.rows)
+})
+
+test('a community partner name finds historical projects with details', async () => {
+  const result = await runAcademicQuestion('My Possibilities', 'FA26', {
+    authorized: true,
+    localPlan: (_, question) => localLookup(question),
+    requestPlan: async () => { throw new Error('Expected the partner lookup to run locally') },
+  })
+  assert.equal(result.status, 'answer')
+  if (result.status !== 'answer') return
+  assert.ok(result.result.rows.length > 1)
+  assert.ok(result.result.rows.every(({ values }) => values.partner === 'My Possibilities'))
+  assert.ok(result.result.rows.some(({ values }) => values.semester === 'Spring 2016'))
+  assert.ok(result.result.columns.some(({ key }) => key === 'contactEmail'))
+})
+
+test('the reconciled catalog preserves numbered projects and roster links', () => {
+  const projectNumbers = new Set(catalog.projects.flatMap((project) =>
+    project.projectNumber == null ? [] : [project.projectNumber]
+  ))
+  for (let number = 1; number <= 138; number++) assert.ok(projectNumbers.has(number), `Missing project #${number}`)
+
+  const projects = new Map(catalog.projects.map((project) => [project.id, project]))
+  const students = new Map(catalog.students.map((student) => [student.id, student]))
+  for (const team of catalog.teams) {
+    assert.ok(projects.get(team.projectId)?.semesters.includes(team.semesterId))
+    assert.equal(new Set(team.studentIds).size, team.studentIds.length)
+    for (const id of team.studentIds) {
+      assert.ok(students.get(id)?.semesters.includes(team.semesterId))
+    }
+  }
+  const enrollment = executeAcademicPlan(count, ['Fall 2026'])
+  assert.equal(enrollment.result.rows[0]?.values.students, 165)
+})
+
+test('semester trends include intermediate terms, sort chronologically, and explain the values', () => {
   const plan = {
     source: 'students',
     view: 'chart',
@@ -45,7 +100,7 @@ test('semester trends include intermediate terms, sort chronologically, and expl
   )
 })
 
-test('written reflections keep every recorded semester in the requested range', { skip: NO_RECORDS }, async () => {
+test('written reflections keep every recorded semester in the requested range', async () => {
   const result = await runAcademicQuestion(
     'Give me a written reflection on student enrollment from Spring 2025 through Fall 2025, including each semester',
     'FA26',
@@ -61,13 +116,13 @@ test('written reflections keep every recorded semester in the requested range', 
   assert.match(result.explanation, /lowest recorded value was 17 in Summer 2025/)
 })
 
-test('cross-semester comparisons retain both terms and match source totals by category', { skip: NO_RECORDS }, async () => {
+test('cross-semester comparisons retain both terms and match source totals by category', async () => {
   for (const [question, category, totals] of [
-    ['Compare students by course between Spring 2026 and Fall 2026', 'course', [150, 159]],
-    ['Comapre studnets by coruse between sprng 2026 and flal 2026', 'course', [150, 159]],
-    ['Compare students by major between Spring 2026 and Fall 2026', 'major', [150, 159]],
-    ['Compare students by class standing between Spring 2026 and Fall 2026', 'classYear', [150, 159]],
-    ['Compare projects by status between Spring 2026 and Fall 2026', 'projectStatus', [29, 31]],
+    ['Compare students by course between Spring 2026 and Fall 2026', 'course', [150, 165]],
+    ['Comapre studnets by coruse between sprng 2026 and flal 2026', 'course', [150, 165]],
+    ['Compare students by major between Spring 2026 and Fall 2026', 'major', [150, 165]],
+    ['Compare students by class standing between Spring 2026 and Fall 2026', 'classYear', [150, 165]],
+    ['Compare projects by status between Spring 2026 and Fall 2026', 'projectStatus', [29, 32]],
   ] as const) {
     const result = await runAcademicQuestion(question, 'SP26', {
       authorized: true,
@@ -85,7 +140,7 @@ test('cross-semester comparisons retain both terms and match source totals by ca
   }
 })
 
-test('ethnicity filters explain when the semester source did not record ethnicity', { skip: NO_RECORDS }, () => {
+test('ethnicity filters explain when the semester source did not record ethnicity', () => {
   const response = executeAcademicPlan({
     source: 'students',
     view: 'list',
@@ -96,7 +151,7 @@ test('ethnicity filters explain when the semester source did not record ethnicit
   assert.match(response.explanation, /source did not record race or ethnicity/)
 })
 
-test('a project partner lookup also returns team size when requested', { skip: NO_RECORDS }, async () => {
+test('a project partner lookup also returns team size when requested', async () => {
   const result = await runAcademicQuestion(
     'Who was the community partner for Donor and Grant Tracker in Fall 2026 and how many students were on its team?',
     'SP26',
@@ -112,14 +167,14 @@ test('a project partner lookup also returns team size when requested', { skip: N
   assert.equal(result.result.rows[0]?.values.teamSize, 5)
 })
 // Call test to run this step.
-test('real semester enrollment counts and explicit semester precedence', { skip: NO_RECORDS },()=>{
-  // Repeat the following steps for each item in [['fall 2026','SP26',159],['2026 fall year','SP26',159],['FA26','SP26',159],['fall 26','SP26',159],[.
-  for(const [text,selected,expected] of [['fall 2026','SP26',159],['2026 fall year','SP26',159],['FA26','SP26',159],['fall 26','SP26',159],['how many students','SP26',150],['how many students','FA26',159]] as const){
+test('real semester enrollment counts and explicit semester precedence',()=>{
+  // Repeat the following steps for each item in [['fall 2026','SP26',165],['2026 fall year','SP26',165],['FA26','SP26',165],['fall 26','SP26',165],[.
+  for(const [text,selected,expected] of [['fall 2026','SP26',165],['2026 fall year','SP26',165],['FA26','SP26',165],['fall 26','SP26',165],['how many students','SP26',150],['how many students','FA26',165]] as const){
     // Use executeAcademicPlan to initialize result.
     const result=executeAcademicPlan(count,resolveAcademicSemesters(text,selected));assert.equal(result.result.rows[0]?.values.students,expected)
   }
   // Call assert.equal to run this step.
-  assert.equal(executeAcademicPlan(count,resolveAcademicSemesters('all semesters','FA26')).result.rows[0]?.values.students,1859)
+  assert.equal(executeAcademicPlan(count,resolveAcademicSemesters('all semesters','FA26')).result.rows[0]?.values.students,1865)
   // Call assert.equal to run this step.
   assert.equal(executeAcademicPlan(count,resolveAcademicSemesters('summer 2026','FA26')).result.rows[0]?.values.students,15)
   // Call assert.deepEqual to run this step.
@@ -130,20 +185,21 @@ test('real semester enrollment counts and explicit semester precedence', { skip:
   assert.deepEqual(resolveAcademicSemesters('Fall instead','SP26','students by major spring 2026'),['Fall 2026'])
 })
 // Call test to run this step.
-test('course breakdowns match source totals and semester details', { skip: NO_RECORDS },()=>{
+test('course breakdowns match source totals and semester details',()=>{
   // Define plan for the steps below.
   const plan={source:'students',view:'chart',groupBy:['course'],chartType:'bar'}
   // Call assert.deepEqual to run this step.
   assert.deepEqual(Object.fromEntries(executeAcademicPlan(plan,['Spring 2026']).result.rows.map(r=>[r.values.course,r.values.students])),{'EPCS 2200':112,'EPCS 3200':38})
   // Call assert.deepEqual to run this step.
-  assert.deepEqual(Object.fromEntries(executeAcademicPlan(plan,['Fall 2026']).result.rows.map(r=>[r.values.course,r.values.students])),{'EPCS 2200':108,'EPCS 3200':41,Unknown:10})
+  assert.deepEqual(Object.fromEntries(executeAcademicPlan(plan,['Fall 2026']).result.rows.map(r=>[r.values.course,r.values.students])),{'EPCS 2200':111,'EPCS 3200':42,Unknown:12})
   // Call assert.equal to run this step.
   assert.equal(executeAcademicPlan({source:'projects',view:'count',filters:[{field:'projectStatus',operator:'eq',value:'New'}]},['Spring 2026']).result.rows[0]?.values.projects,10)
   // Call assert.equal to run this step.
-  assert.equal(executeAcademicPlan({source:'projects',view:'count',filters:[{field:'projectStatus',operator:'eq',value:'New'}]},['Fall 2026']).result.rows[0]?.values.projects,18)
+  assert.equal(executeAcademicPlan({source:'projects',view:'count',filters:[{field:'projectStatus',operator:'eq',value:'New'}]},['Fall 2026']).result.rows[0]?.values.projects,17)
+  assert.equal(executeAcademicPlan({source:'projects',view:'count',filters:[{field:'projectStatus',operator:'eq',value:'Completed'}]},['Fall 2026']).result.rows[0]?.values.projects,5)
 })
 // Call test to run this step.
-test('real project assignments can be listed and student flows use actual counts', { skip: NO_RECORDS },()=>{
+test('real project assignments can be listed and student flows use actual counts',()=>{
   // Use executeAcademicPlan to initialize list.
   const list=executeAcademicPlan({source:'assignments',view:'list',select:['studentName','project','semester'],filters:[{field:'project',operator:'contains',value:'Inventory Tracking'}]},['Fall 2026'])
   // Call assert.ok to run this step.
@@ -151,12 +207,12 @@ test('real project assignments can be listed and student flows use actual counts
   // Use executeAcademicPlan to initialize flow.
   const flow=executeAcademicPlan({source:'assignments',view:'chart',groupBy:['classYear','project'],chartType:'sankey'},['Fall 2026'])
   // Call assert.equal to run this step.
-  assert.equal(flow.result.rows.reduce((n,r)=>n+Number(r.values.students),0),158)
+  assert.equal(flow.result.rows.reduce((n,r)=>n+Number(r.values.students),0),178)
   // Call assert.ok to run this step.
   assert.ok(normalizeV1Response(flow)?.sankey)
 })
 // Call test to run this step.
-test('all supported categorical styles render, including two-category series', { skip: NO_RECORDS },()=>{
+test('all supported categorical styles render, including two-category series',()=>{
   // Repeat the following steps for each item in ['bar','horizontalBar','line','area','pie','doughnut','polarArea','radar','stackedBar'].
   for(const chartType of ['bar','horizontalBar','line','area','pie','doughnut','polarArea','radar','stackedBar']){
     // Use executeAcademicPlan to initialize result.
@@ -170,7 +226,7 @@ test('all supported categorical styles render, including two-category series', {
   assert.equal(normalizeV1Response(stacked)?.chart?.series.length,3)
 })
 // Call test to run this step.
-test('numeric plots require actual measures and unsupported data is rejected', { skip: NO_RECORDS },()=>{
+test('numeric plots require actual measures and unsupported data is rejected',()=>{
   // Call assert.throws to run this step.
   assert.throws(()=>validateAcademicPlan({source:'students',view:'chart',chartType:'scatter',groupBy:['major']}))
   // Use executeAcademicPlan to initialize plot.
@@ -189,7 +245,7 @@ test('numeric plots require actual measures and unsupported data is rejected', {
   assert.throws(()=>validateAcademicPlan({source:'students',view:'count',metrics:[{function:'sum',field:'major',alias:'total'}]}))
 })
 // Call test to run this step.
-test('misspelled questions reach the model, wrong graphs are repaired, and followups remain available', { skip: NO_RECORDS },async()=>{
+test('misspelled questions reach the model, wrong graphs are repaired, and followups remain available',async()=>{
   // Define calls for the steps below.
   let calls=0
   // Define result for the steps below.
@@ -226,7 +282,7 @@ test('custom numeric axes preserve measure order and requested labels',()=>{
   assert.throws(()=>validateAcademicPlan({source:'projects',view:'chart',groupBy:['partner'],chartType:'bar',axes:{x:'salary',y:'students'}}))
 })
 // Call test to run this step.
-test('roster results carry real profile links and disambiguate same-named projects', { skip: NO_RECORDS },()=>{
+test('roster results carry real profile links and disambiguate same-named projects',()=>{
   // Use executeAcademicPlan to initialize response.
   const response=executeAcademicPlan({source:'assignments',view:'list',select:['studentName','project','partner','semester'],filters:[{field:'project',operator:'contains',value:'Inventory Tracking'}]},['Fall 2026'])
   // Define result for the steps below.
@@ -242,4 +298,42 @@ test('roster results carry real profile links and disambiguate same-named projec
     // Call assert.ok to run this step.
     assert.ok(row.references?.some(ref=>ref.type==='partner'&&ref.field==='partner'))
   }
+})
+
+test('a workbook project with two semester statuses matches either filter exactly once', () => {
+  for (const value of ['In Progress', 'Withdraw']) {
+    const report = executeAcademicPlan({
+      source: 'projects', view: 'list', select: ['projectNumber', 'projectStatus'],
+      filters: [
+        { field: 'projectNumber', operator: 'eq', value: 122 },
+        { field: 'projectStatus', operator: 'eq', value },
+      ],
+    }, ['Fall 2026'])
+    assert.equal(report.result.rows.length, 1)
+    assert.equal(report.result.rows[0]?.values.projectStatus, 'In Progress / Withdraw')
+  }
+})
+
+test('the workbook completion lookup returns all 38 projects once', async () => {
+  const report = await runAcademicQuestion('Show the Average for Completion workbook rows', 'FA26', {
+    authorized: true, localPlan: (_, question) => localLookup(question),
+    requestPlan: async () => { throw new Error('Expected local workbook lookup') },
+  })
+  assert.equal(report.status, 'answer')
+  if (report.status !== 'answer') return
+  assert.equal(report.result.rows.length, 38)
+  assert.equal(report.result.rows.filter(({ values }) => typeof values.semestersToCompletion === 'number').length, 28)
+  assert.equal(report.result.rows.filter(({ values }) => typeof values.semestersReported === 'number').length, 10)
+})
+
+test('a standalone workbook partner contact is available without inventing a project semester', async () => {
+  const report = await runAcademicQuestion('What is the email for The DEC?', 'FA26', {
+    authorized: true, localPlan: (_, question) => localLookup(question),
+    requestPlan: async () => { throw new Error('Expected local directory lookup') },
+  })
+  assert.equal(report.status, 'answer')
+  if (report.status !== 'answer') return
+  assert.equal(report.result.rows.length, 1)
+  assert.equal(report.result.rows[0]?.values.effectivePeriod, 'Workbook directory year 2023')
+  assert.match(String(report.result.rows[0]?.values.contactEmail), /@/)
 })
