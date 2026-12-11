@@ -15,6 +15,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {executeAcademicPlan,resolveAcademicSemesters,validateAcademicPlan,runAcademicQuestion,requestedAcademicChart} from './academicReport'
 import {normalizeV1Response} from '../../../app/components/database-redesign/aiResultPresentation'
+import { withReportData } from './academicReportData'
 import { localLookup } from './reportPlanCacheAndShortcuts'
 import catalog from '../../../app/components/verified-data.json'
 // Define count for the steps below.
@@ -300,40 +301,80 @@ test('roster results carry real profile links and disambiguate same-named projec
   }
 })
 
-test('a workbook project with two semester statuses matches either filter exactly once', () => {
-  for (const value of ['In Progress', 'Withdraw']) {
-    const report = executeAcademicPlan({
-      source: 'projects', view: 'list', select: ['projectNumber', 'projectStatus'],
-      filters: [
-        { field: 'projectNumber', operator: 'eq', value: 122 },
-        { field: 'projectStatus', operator: 'eq', value },
-      ],
-    }, ['Fall 2026'])
-    assert.equal(report.result.rows.length, 1)
-    assert.equal(report.result.rows[0]?.values.projectStatus, 'In Progress / Withdraw')
-  }
+// These records are synthetic so the tests can run without the local workbook.
+const workbookFixture = {
+  semesters: [
+    { id: 'SP26', label: 'Spring 2026', year: 2026, term: 'Spring' },
+    { id: 'FA26', label: 'Fall 2026', year: 2026, term: 'Fall' },
+  ],
+  students: [], teams: [], choices: [],
+  partners: [
+    { id: 'test-project-partner', name: 'Example Project Partner' },
+    {
+      id: 'test-directory-partner', name: 'Example Directory Partner',
+      contact: 'Example Contact', email: 'contact@example.org', directoryYear: 2023,
+    },
+  ],
+  projects: Array.from({ length: 38 }, (_, index) => ({
+    id: `test-project-${index}`,
+    projectNumber: index + 1,
+    name: `Example Project ${index + 1}`,
+    partnerId: 'test-project-partner',
+    semesters: ['SP26', 'FA26'],
+    status: 'In Progress',
+    semesterDetails: index === 0 ? [{
+      semesterId: 'FA26', status: 'In Progress', statuses: ['In Progress', 'Dropped'],
+    }] : [],
+    completionSummary: {
+      workbookTitle: `Example Workbook Title ${index + 1}`,
+      workbookPartner: 'Example Workbook Partner',
+      semestersToCompletion: index < 28 ? 3 : null,
+      semestersReported: index < 28 ? null : 2,
+    },
+  })),
+}
+
+test('a project with two semester statuses matches either filter exactly once', () => {
+  withReportData(workbookFixture, () => {
+    for (const value of ['In Progress', 'Withdraw']) {
+      const report = executeAcademicPlan({
+        source: 'projects', view: 'list', select: ['projectNumber', 'projectStatus'],
+        filters: [
+          { field: 'projectNumber', operator: 'eq', value: 1 },
+          { field: 'projectStatus', operator: 'eq', value },
+        ],
+      }, ['Fall 2026'])
+      assert.equal(report.result.rows.length, 1)
+      assert.equal(report.result.rows[0]?.values.projectStatus, 'In Progress / Withdraw')
+    }
+  })
 })
 
 test('the workbook completion lookup returns all 38 projects once', async () => {
-  const report = await runAcademicQuestion('Show the Average for Completion workbook rows', 'FA26', {
-    authorized: true, localPlan: (_, question) => localLookup(question),
-    requestPlan: async () => { throw new Error('Expected local workbook lookup') },
-  })
+  const report = await withReportData(workbookFixture, () =>
+    runAcademicQuestion('Show the Average for Completion workbook rows', 'FA26', {
+      authorized: true, localPlan: (_, question) => localLookup(question),
+      requestPlan: async () => { throw new Error('Expected local workbook lookup') },
+    })
+  )
   assert.equal(report.status, 'answer')
   if (report.status !== 'answer') return
   assert.equal(report.result.rows.length, 38)
-  assert.equal(report.result.rows.filter(({ values }) => typeof values.semestersToCompletion === 'number').length, 28)
-  assert.equal(report.result.rows.filter(({ values }) => typeof values.semestersReported === 'number').length, 10)
+  assert.equal(new Set(report.result.rows.map(({ values }) => values.projectNumber)).size, 38)
+  assert.equal(report.result.rows.filter(({ values }) => values.semestersToCompletion === 3).length, 28)
+  assert.equal(report.result.rows.filter(({ values }) => values.semestersReported === 2).length, 10)
 })
 
 test('a standalone workbook partner contact is available without inventing a project semester', async () => {
-  const report = await runAcademicQuestion('What is the email for The DEC?', 'FA26', {
-    authorized: true, localPlan: (_, question) => localLookup(question),
-    requestPlan: async () => { throw new Error('Expected local directory lookup') },
-  })
+  const report = await withReportData(workbookFixture, () =>
+    runAcademicQuestion('What is the email for Example Directory Partner?', 'FA26', {
+      authorized: true, localPlan: (_, question) => localLookup(question),
+      requestPlan: async () => { throw new Error('Expected local directory lookup') },
+    })
+  )
   assert.equal(report.status, 'answer')
   if (report.status !== 'answer') return
   assert.equal(report.result.rows.length, 1)
   assert.equal(report.result.rows[0]?.values.effectivePeriod, 'Workbook directory year 2023')
-  assert.match(String(report.result.rows[0]?.values.contactEmail), /@/)
+  assert.equal(report.result.rows[0]?.values.contactEmail, 'contact@example.org')
 })
