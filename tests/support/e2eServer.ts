@@ -26,6 +26,7 @@ const env: NodeJS.ProcessEnv = {
   GEMINI_API_KEY: '',
   NUXT_OPENROUTER_API_KEY: '',
   UTD_SSO_URL: 'http://localhost:3101',
+  UTD_SSO_INTERNAL_URL: 'http://127.0.0.1:3101',
   UTD_SSO_CLIENT_ID: 'esa',
   PORT: new URL(process.env.E2E_URL!).port,
 }

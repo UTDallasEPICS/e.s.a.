@@ -11,6 +11,10 @@ import { z } from 'zod'
  *
  * Inputs
  * - UTD_SSO_URL: the broker's base URL, e.g. https://epics-sso.utdallas.edu.
+ * - UTD_SSO_INTERNAL_URL (optional): where this server reaches the broker for the code exchange,
+ *   when the public URL does not work from inside the container. On epics-projects that is
+ *   http://host.containers.internal:3000 (the host's public name resolves to itself, which a
+ *   rootless container cannot reach).
  * - UTD_SSO_CLIENT_ID: this app's client id in the broker's allowed_clients.js (default "esa").
  * - The broker must list `${BETTER_AUTH_URL}/api/auth/utd-sso/callback` as this client's
  *   redirectGetCallback.
@@ -65,16 +69,19 @@ export const utdSso = () =>
           const [state, verifier] = saved ? saved.split('~') : []
           if (!state || !verifier || state !== ctx.query.state) throw fail('sso_state')
 
-          const res = await fetch(new URL('/api/sso/token', process.env.UTD_SSO_URL), {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              client_id: clientId(),
-              redirect_get_callback: callbackUrl(ctx.context.baseURL),
-              code: ctx.query.code,
-              code_verifier: verifier,
-            }),
-          }).catch(() => null)
+          const res = await fetch(
+            new URL('/api/sso/token', process.env.UTD_SSO_INTERNAL_URL || process.env.UTD_SSO_URL),
+            {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                client_id: clientId(),
+                redirect_get_callback: callbackUrl(ctx.context.baseURL),
+                code: ctx.query.code,
+                code_verifier: verifier,
+              }),
+            }
+          ).catch(() => null)
           if (!res?.ok) {
             console.error(`[auth] UTD SSO token exchange failed: ${res?.status ?? 'no response'}`)
             throw fail('sso_failed')
