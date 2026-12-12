@@ -25,7 +25,7 @@ const NO_RECORDS = catalog.students.length === 0 && 'needs the private verified-
 // Define count for the steps below.
 const count={source:'students',view:'count'}
 
-test('major charts and filters group catalog abbreviations with their full names', () => {
+test('major charts and filters group catalog abbreviations with their full names', { skip: NO_RECORDS }, () => {
   const scope = ['Spring 2016', 'Fall 2026']
   const chart = executeAcademicPlan({ source: 'students', view: 'chart', groupBy: ['major'], chartType: 'bar' }, scope)
   assert.ok(chart.result.rows.some(({ values }) => values.major === 'Computer Science'))
@@ -36,7 +36,7 @@ test('major charts and filters group catalog abbreviations with their full names
   assert.deepEqual(countFor('CS'), countFor('Computer Science'))
 })
 
-test('completed-project queries tolerate typos and respect the selected term', async () => {
+test('completed-project queries tolerate typos and respect the selected term', { skip: NO_RECORDS }, async () => {
   const result = await runAcademicQuestion('How many projetcs are compelted?', 'FA23', {
     authorized: true,
     localPlan: (_, question) => localLookup(question),
@@ -51,7 +51,7 @@ test('completed-project queries tolerate typos and respect the selected term', a
   assert.deepEqual(result.result.rows, expected.result.rows)
 })
 
-test('a community partner name finds historical projects with details', async () => {
+test('a community partner name finds historical projects with details', { skip: NO_RECORDS }, async () => {
   const result = await runAcademicQuestion('My Possibilities', 'FA26', {
     authorized: true,
     localPlan: (_, question) => localLookup(question),
@@ -65,7 +65,7 @@ test('a community partner name finds historical projects with details', async ()
   assert.ok(result.result.columns.some(({ key }) => key === 'contactEmail'))
 })
 
-test('the reconciled catalog preserves numbered projects and roster links', () => {
+test('the reconciled catalog preserves numbered projects and roster links', { skip: NO_RECORDS }, () => {
   const projectNumbers = new Set(catalog.projects.flatMap((project) =>
     project.projectNumber == null ? [] : [project.projectNumber]
   ))
