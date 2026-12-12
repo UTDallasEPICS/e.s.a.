@@ -63,7 +63,10 @@ export function plannerNameMask(data: ReportData) {
   }
 
   function maskWords(text: string): string {
-    const words = [...text.matchAll(wordPattern)].map((m) => ({
+    // Text is often JSON-encoded, where "list\nZelda" would read as the word "nZelda". Scan a copy
+    // with escape sequences blanked to spaces (same length, so positions still line up).
+    const scan = text.replace(/\\[nrtbf"\\/]/g, '  ')
+    const words = [...scan.matchAll(wordPattern)].map((m) => ({
       start: m.index!,
       end: m.index! + m[0].length,
       key: normalizeWord(m[0]),
@@ -76,7 +79,7 @@ export function plannerNameMask(data: ReportData) {
       let key = ''
       for (let n = 1; n <= maxNameWords && i + n <= words.length; n++) {
         const word = words[i + n - 1]!
-        if (n > 1 && !nameGap.test(text.slice(words[i + n - 2]!.end, word.start))) break
+        if (n > 1 && !nameGap.test(scan.slice(words[i + n - 2]!.end, word.start))) break
         key = n === 1 ? word.key : `${key} ${word.key}`
         const found = tokenForWords.get(key)
         if (found) {

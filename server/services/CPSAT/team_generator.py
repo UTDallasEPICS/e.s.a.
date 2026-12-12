@@ -80,21 +80,31 @@ def fit_points(skill_fit: float, pref_index: int) -> int:
     return round(max(0.0, min(1.0, skill_fit)) * SKILL_PRECISION) * (6 - pref_index)
 
 
-def solve_in_order(model: cp_model.CpModel, x: dict, objectives: list, time_limit: float):
+def solve_in_order(model: cp_model.CpModel, x: dict, objectives: list, time_limit: float, main: int = 0):
     """
     Maximizes each objective in turn, holding every earlier one at the best value found, so
     a tie-break can never trade away a real point or an earlier tie-break, however many
     students it adds up over. Returns (status of the first solve, {student: {project: 0/1}},
     value of the first objective, wall time), or None if the first solve finds nothing. A
     tie-break stage that runs out of time keeps the previous stage's answer.
+
+    `main` is the index of the choice-score objective. Every stage up to and including it gets
+    the full time_limit (so goals placed in front of it cannot starve it), later tie-breaks a
+    third of it, and the whole run stops after time_limit * 5 / 3 (the old worst case). The
+    returned score is the main objective's value.
     """
     solver = cp_model.CpSolver()
     first_status, values, score, wall_time = None, None, 0, 0.0
+    budget = time_limit * 5 / 3
     for i, objective in enumerate(objectives):
         if i and isinstance(objective, int):
             continue  # no terms at this level
+        remaining = budget - wall_time
+        if i and remaining < 1:
+            break
         model.Maximize(objective)
-        solver.parameters.max_time_in_seconds = time_limit if i == 0 else time_limit / 3
+        stage_limit = time_limit if i <= main else time_limit / 3
+        solver.parameters.max_time_in_seconds = min(stage_limit, remaining) if i else stage_limit
         status = solver.Solve(model)
         wall_time += solver.WallTime()
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -102,7 +112,9 @@ def solve_in_order(model: cp_model.CpModel, x: dict, objectives: list, time_limi
                 return None
             break
         if i == 0:
-            first_status, score = status, solver.Value(objective)
+            first_status = status
+        if i == main:
+            score = solver.Value(objective)
         values = {s: {p: solver.Value(v) for p, v in row.items()} for s, row in x.items()}
         model.Add(objective >= solver.Value(objective))
         model.ClearHints()
@@ -354,7 +366,8 @@ def generate_teams(students_data: list[StudentDict], projects_data: list[Project
         objectives.insert(0, sum(top_three_terms))
     if unranked_terms:
         objectives.insert(0, -sum(unranked_terms))
-    solved = solve_in_order(model, x, objectives, 30.0)
+    main = len(objectives) - 3  # where sum(objective_terms) ended up
+    solved = solve_in_order(model, x, objectives, 30.0, main)
 
     if solved is not None:
         status, values, score, solve_time = solved

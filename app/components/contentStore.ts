@@ -6,6 +6,7 @@ import {
   getSemesterLabel,
   loadDatabase,
   meetingDayValue,
+  partners,
   projects,
   semesters,
   statusValue,
@@ -318,6 +319,27 @@ export async function addStudent(student: Partial<Student> & { name: string; ema
       }),
     student.raceEthnicity && student.raceEthnicity !== 'Not provided' ? ['Race and ethnicity'] : []
   )
+}
+
+/** Saves a partner's email on its primary contact, or adds a contact when it has none. */
+export async function updatePartnerEmail(partnerId: string, email: string) {
+  const partner = partners.find((p) => p.id === partnerId)
+  if (!partner) return false
+  const value = email.trim()
+  return save(`${partner.name}'s email`, async () => {
+    const row = await $fetch<{ Contacts: { id: string; isPrimary: boolean }[] }>(
+      `/api/partners/${partnerId}`
+    )
+    const contact = row.Contacts.find((c) => c.isPrimary) ?? row.Contacts[0]
+    if (contact) {
+      await $fetch(`/api/contacts/${contact.id}`, { method: 'PUT', body: { email: value } })
+    } else {
+      await $fetch('/api/contacts', {
+        method: 'POST',
+        body: { partnerId, name: partner.contact || partner.name, email: value, isPrimary: true },
+      })
+    }
+  })
 }
 
 const ENROLLMENT_FIELDS = ['gender', 'major', 'year', 'class', 'courseEnrollment', 'meetingDay', 'skills'] as const

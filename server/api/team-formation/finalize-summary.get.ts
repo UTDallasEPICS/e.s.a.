@@ -48,8 +48,12 @@ export default defineEventHandler(async (event) => {
   const classOf = (id: string) => CLASS_LABEL[studentById.get(id)?.Enrollments[0]?.class ?? ''] ?? '?'
   const rankOf = (studentId: string, projectId: string) =>
     studentById.get(studentId)?.Choices.find((c) => c.projectId === projectId)?.rank ?? null
-  const isNoBid = (id: string) =>
-    !!studentById.get(id)?.Enrollments[0]?.noBid
+  // No bid: marked so at import, or simply no picks this semester. Same rule as the Manage Teams
+  // headline, so "students with a bid" is the same number on both pages.
+  const isNoBid = (id: string) => {
+    const s = studentById.get(id)
+    return !!s?.Enrollments[0]?.noBid || !s?.Choices.length
+  }
   const genderOf = (id: string) => studentById.get(id)?.Enrollments[0]?.gender
 
   // ── Placement outcomes ──────────────────────────────────────────────────────
@@ -132,6 +136,17 @@ export default defineEventHandler(async (event) => {
         return !!r && r <= 3
       }).length
       const firstPicks = members.filter((m) => !isNoBid(m.studentId) && rankOf(m.studentId, t.projectId) === 1).length
+      // Who is on the team, for the Finalize roster: their class and which pick this team was.
+      const roster = members
+        .map((m) => {
+          const r = rankOf(m.studentId, t.projectId)
+          return {
+            name: nameOf(m.Student),
+            className: classOf(m.studentId),
+            pick: isNoBid(m.studentId) ? 'No bid' : r ? `Pick ${r}` : 'Not a pick',
+          }
+        })
+        .sort((a, b) => a.name.localeCompare(b.name))
       const women = members.filter((m) => genderOf(m.studentId) === 'FEMALE').length
       const men = members.filter((m) => genderOf(m.studentId) === 'MALE').length
       const warnings: string[] = []
@@ -146,6 +161,7 @@ export default defineEventHandler(async (event) => {
         projectName: t.Project.name,
         partnerName: t.Project.Partner.name,
         size: members.length,
+        roster,
         count3200,
         mentors,
         firstPicks,

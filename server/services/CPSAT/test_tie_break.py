@@ -48,6 +48,14 @@ class TieBreakTests(unittest.TestCase):
             for s_id in ids:
                 self.assertIn(team, ranks[s_id], f'{s_id} on {team}, which they did not rank')
 
+    def test_score_is_the_choice_score_not_the_top_three_count(self):
+        # Everyone gets their first pick, so the unranked stage scores 0 and the top-three stage
+        # 2; the reported score must come from the choice-score stage, which is far larger.
+        students = [student('one', ['A']), student('two', ['B'])]
+        result = generate_teams(students, self.projects,
+                                {**self.config, 'require_ranked_teams': True})
+        self.assertGreater(result['score'], 2)
+
     def test_top_three_beats_weighted_preferences_and_skill(self):
         projects = [{'name': name, 'type': 'SW'} for name in ('A', 'B', 'C', 'D')]
         one = {**student('one', ['A', 'B', 'D']), 'skillScores': {'A': 1, 'D': 0}}

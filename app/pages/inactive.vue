@@ -21,7 +21,32 @@ Read the inputs → prepare values for display → render the template → respo
         <p class="text-gray-500 dark:text-gray-400">
           Your account has not been activated yet. Please contact an administrator for approval.
         </p>
+        <UButton
+          icon="i-heroicons-arrow-right-on-rectangle"
+          color="neutral"
+          variant="outline"
+          :loading="signingOut"
+          @click="signOut"
+        >
+          Sign out and use another email
+        </UButton>
       </div>
     </UCard>
   </UContainer>
 </template>
+
+<script setup lang="ts">
+  import { authClient } from '../utils/auth-client'
+
+  // The menu is hidden on this page, so this is the only way out for someone who signed in
+  // with an email that isn't approved yet.
+  const signingOut = ref(false)
+  async function signOut() {
+    signingOut.value = true
+    try {
+      await authClient.signOut()
+    } finally {
+      await navigateTo('/auth', { external: true })
+    }
+  }
+</script>

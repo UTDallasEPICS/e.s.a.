@@ -995,6 +995,7 @@ html.dark .db-redesign .chat-bubble-user {
 
 .db-redesign .section-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
@@ -1007,6 +1008,7 @@ html.dark .db-redesign .chat-bubble-user {
 
 .db-redesign .title-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -1685,6 +1687,7 @@ html.dark .db-redesign .chat-bubble-user {
 
 .db-redesign select,
 .db-redesign input[type='text'],
+.db-redesign input[type='email'],
 .db-redesign input[type='search'] {
   font-family: 'Inter', sans-serif;
   font-size: 12.5px;

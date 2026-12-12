@@ -28,8 +28,20 @@ const status: Record<string, ProjectStatus> = { New: 'NEW', 'In Progress': 'RETU
 // Define day for the steps below.
 const day: Record<string, ProjectMeetingDay> = { Wednesday: 'WEDNESDAY', Thursday: 'THURSDAY' }
 
+// "Last, First" splits at the comma; otherwise the last word is the last name (as contentStore does).
+function splitName(name: string) {
+  const trimmed = name.trim()
+  if (trimmed.includes(',')) {
+    const [last = '', first = ''] = trimmed.split(',', 2).map((part) => part.trim())
+    return { first, last }
+  }
+  const parts = trimmed.split(/\s+/)
+  return parts.length > 1 ? { first: parts.slice(0, -1).join(' '), last: parts.at(-1)! } : { first: parts[0] ?? '', last: '' }
+}
+
 // Define the helper that will main.
 async function main() {
+  const sharedEmails: string[] = []
   await prisma.$transaction(async tx => {
     // Repeat the following steps for each item in data.semesters.
     for (const semester of data.semesters) {
@@ -66,12 +78,23 @@ async function main() {
       }
       await tx.project.upsert({ where: { id: project.id }, create: { id: project.id, ...fields }, update: fields })
     }
+    // Student.email is unique, but the roster lists some people under two ids with one email.
+    // The first record keeps the email; later ones import without it and are reported below.
+    const emailOwner = new Map<string, string>()
+    for (const saved of await tx.student.findMany({ select: { id: true, email: true } })) {
+      if (saved.email) emailOwner.set(saved.email.toLowerCase(), saved.id)
+    }
     // Repeat the following steps for each item in data.students.
     for (const student of data.students) {
-      // Define fields for the steps below.
+      // Older semesters only have a full `name`; split it so those students still import.
+      const { first, last } = splitName(String(student.name ?? ''))
+      const emailKey = student.email ? String(student.email).toLowerCase() : ''
+      const owner = emailKey ? emailOwner.get(emailKey) : undefined
+      if (emailKey && !owner) emailOwner.set(emailKey, student.id)
+      if (owner && owner !== student.id) sharedEmails.push(student.id)
       const fields = {
-        firstName: student.firstName, lastName: student.lastName,
-        email: student.email || null, netID: student.netID || null,
+        firstName: student.firstName ?? first, lastName: student.lastName ?? last,
+        email: owner && owner !== student.id ? null : student.email || null, netID: student.netID || null,
       }
       await tx.student.upsert({ where: { id: student.id }, create: { id: student.id, ...fields }, update: fields })
       // Repeat the following steps for each item in student.semesters.
@@ -122,6 +145,9 @@ async function main() {
       })
     }
   }, { timeout: 60_000 })
+  if (sharedEmails.length) {
+    console.warn(`${sharedEmails.length} student record(s) share an email with an earlier record and were imported without one: ${sharedEmails.join(', ')}`)
+  }
   // Repeat the following steps for each item in data.semesters.
   for (const semester of data.semesters) {
     // Call console.log to run this step.

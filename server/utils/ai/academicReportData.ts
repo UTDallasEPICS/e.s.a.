@@ -62,6 +62,7 @@ const detail = z.object({
   mentorEmail: text,
   teamSkills: z.array(text).optional(),
   status: text.optional(),
+  statuses: z.array(text).optional(),
   statusNote: text.optional(),
 })
 // Use z.object to initialize schema.
@@ -91,6 +92,12 @@ const schema = z.object({
         mentorName: text.optional(),
         mentorEmail: text.optional(),
         semesterDetails: z.array(detail).optional(),
+        completionSummary: z.object({
+          workbookTitle: text,
+          workbookPartner: text,
+          semestersToCompletion: z.number().int().nonnegative().nullable(),
+          semestersReported: z.number().int().nonnegative().nullable(),
+        }).optional(),
         repoURL: text.optional(),
         statusNote: text.optional(),
       })
@@ -105,6 +112,7 @@ const schema = z.object({
         email: text,
         phone: text,
         activeProjects: z.number(),
+        directoryYear: z.number().int().optional(),
       })
     )
     .max(5000),

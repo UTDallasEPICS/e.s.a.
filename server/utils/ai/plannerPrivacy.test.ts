@@ -43,6 +43,15 @@ test('mask swaps names, emails, NetIDs and phones and unmask restores them', () 
   assert.equal(names.unmask(names.mask(student.name)), student.name)
 })
 
+test('names and emails right after a JSON escape like \\n or \\t are still hidden', () => {
+  const names = plannerNameMask(data)
+  const masked = names.mask(JSON.stringify({ question: `list\n${student.name}\t${student.email}` }))
+  for (const value of [student.name, student.email]) {
+    assert.ok(!masked.toLowerCase().includes(value.toLowerCase()), `${value} leaked: ${masked}`)
+  }
+  assert.ok(masked.includes('list\\n'), masked)
+})
+
 test('names are matched regardless of case, spacing and last-name-first order', () => {
   const names = plannerNameMask(data)
   const reversed = `${student.lastName}, ${student.firstName}`

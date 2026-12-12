@@ -39,3 +39,11 @@ test('UTD SSO refuses a callback this browser did not start', async ({ db, page 
   ).toBeVisible()
   expect(await db.session.count()).toBe(sessions)
 })
+
+test('a UTD SSO callback with no code (cancelled at UTD) shows the sign-in page, not an error', async ({
+  page,
+}) => {
+  await page.goto('/api/auth/utd-sso/callback')
+  await expect(page).toHaveURL(/\/auth\?error=sso_/)
+  await expect(page.getByRole('button', { name: 'Email Me a Code' })).toBeVisible()
+})

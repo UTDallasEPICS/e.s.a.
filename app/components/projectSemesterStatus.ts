@@ -51,3 +51,13 @@ export function projectStatusForSemester(
     ? 'In Progress'
     : 'New'
 }
+
+export const projectStatusOptions = ['New', 'In Progress', 'Paused', 'Completed', 'Dropped'] as const
+
+// Use the recorded statuses together, with a fallback for older project records.
+export function projectStatusesForSemester(project: Project, semesterId: string) {
+  const term = semesterId === 'all' ? latestProjectSemester(project) : semesterId
+  const recorded = project.semesterDetails?.find((detail) => detail.semesterId === term)?.statuses
+  const statuses = recorded?.filter((status) => status !== 'Active')
+  return statuses?.length ? [...new Set(statuses)] : [projectStatusForSemester(project, semesterId)]
+}

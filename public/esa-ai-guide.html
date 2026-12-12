@@ -18,12 +18,12 @@
 <body>
   <main>
     <h1>ESA AI Mode Guide</h1>
-    <p>Use AI Mode on the ESA dashboard to find records, compare semesters, and turn results into charts or written summaries. Sign in with an ESA administrator account.</p>
+    <p>Use AI Mode to find ESA records, compare semesters, and turn results into charts or written summaries. Enter a question in the AI search bar and select <strong>Search</strong>.</p>
 
     <h2>Questions to try</h2>
     <ul class="examples">
       <li><strong>Student comparisons.</strong> Compare the number of students in Spring 2016 and Spring 2025. The verified counts are 23 and 148.</li>
-      <li><strong>Project comparisons.</strong> Compare project counts between Spring 2026 and Fall 2026. The verified counts are 29 and 31.</li>
+      <li><strong>Project comparisons.</strong> Compare project counts between Spring 2026 and Fall 2026. The verified counts are 29 and 32.</li>
       <li><strong>Course or demographic breakdowns.</strong> Compare Fall 2025 and Fall 2026 student enrollment by course. Or compare class standing across those terms.</li>
       <li><strong>Historical trends.</strong> Show a line chart of the number of students in each recorded semester. The 25 recorded terms run from Spring 2016 through Fall 2026.</li>
       <li><strong>Written reflections.</strong> Give me a written reflection on student enrollment from Spring 2025 through Fall 2025, including each semester. The counts are 148, 17, and 148.</li>
@@ -32,6 +32,15 @@
       <li><strong>Custom axes.</strong> Make a scatter plot by partner. Put project count on X and average team size on Y.</li>
     </ul>
 
+    <h2>Count projects by status</h2>
+    <p>A project can have more than one status in the same semester. <strong>New / Completed</strong> counts once in a New search and once in a Completed search. <strong>In Progress / Withdraw</strong> counts in both of those searches. The workbook’s <strong>Hold</strong> status appears as <strong>Paused</strong> in ESA.</p>
+    <ul class="examples">
+      <li>“How many projects were completed in Fall 2026?” The imported records give <strong>5</strong>.</li>
+      <li>“How many projects were in progress in Fall 2026?” The imported records give <strong>10</strong>.</li>
+      <li>“How many projects were withdrawn in Fall 2026?” The imported records give <strong>1</strong>. That project is also included in the In Progress count.</li>
+    </ul>
+    <p>Status counts can overlap. To get the total number of distinct projects, ask “How many projects were recorded in Fall 2026?” The example counts reflect the imported workbook and can change after edits. The localhost audit matched all five status counts across 25 recorded semesters.</p>
+
     <h2>Charts and follow-ups</h2>
     <p>Available charts include vertical and horizontal bars, stacked bars, line, area, pie, doughnut, polar area, radar, Sankey, scatter, and bubble. Scatter and bubble plots need numeric measures for the axes. Bubble charts also need a size measure.</p>
     <p>Use <strong>Follow up or adjust this result</strong> to ask for a different chart, a narrower group, custom axis titles, or a list of people behind the counts. For example, ask “Make it a line chart” after a semester comparison. Common typos can be interpreted, and ambiguous requests may prompt a clarification.</p>
@@ -39,7 +48,7 @@
     <h2>Read and save results</h2>
     <p>Use the returned values table to check counts and percentages. Click a linked student or project to open its record. Use <strong>Pin Result</strong> to keep a result in ESA or <strong>Print Result</strong> to print or save it through your browser.</p>
     <p>A semester named in your question takes priority over the page filter. A comparison of two named terms uses those terms. To include the terms between them, ask for a trend or use “through” and ask for each semester. One student can appear in multiple semesters, and a person can be counted in more than one group. Records and categories unavailable in the source remain blank or unknown. AI Mode reads and analyzes records. Use the student and project pages to make edits.</p>
-    <p>Race and ethnicity filters use recorded values only. For example, the Fall 2026 data marks all 159 student records as unknown for that field. Names, photos, and other profile fields are never used to guess someone's ethnicity.</p>
+    <p>Race and ethnicity filters use recorded values only. For example, the Fall 2026 data marks all 165 student records as unknown for that field. Names, photos, and other profile fields are never used to guess someone's ethnicity.</p>
   </main>
 </body>
 </html>
